@@ -16,8 +16,11 @@ jwt = JWTManager()
 jwt_blocklist: set = set()
 
 
-def create_app() -> Flask:
+def create_app(config_override: dict | None = None) -> Flask:
     """Create and configure the Flask application.
+
+    Args:
+        config_override: Optional dictionary of configuration overrides (used in tests).
 
     Returns:
         A fully configured Flask application instance with all extensions
@@ -28,6 +31,8 @@ def create_app() -> Flask:
     # Load configuration
     from app.config import Config
     app.config.from_object(Config)
+    if config_override:
+        app.config.update(config_override)
 
     # Ensure required directories exist
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
@@ -39,11 +44,15 @@ def create_app() -> Flask:
     jwt.init_app(app)
     CORS(app, origins=app.config.get("CORS_ORIGINS", "*"))
 
-    # JWT token-in-blocklist callback
+    # JWT token-in-blocklist callback (checks in-memory cache + DB for multi-worker safety)
     @jwt.token_in_blocklist_loader
     def check_if_token_revoked(jwt_header, jwt_payload):
         """Return True if the token JTI is in the blocklist."""
-        return jwt_payload.get("jti") in jwt_blocklist
+        jti = jwt_payload.get("jti")
+        if jti in jwt_blocklist:
+            return True
+        from app.models import RevokedToken
+        return db.session.query(RevokedToken.id).filter_by(jti=jti).first() is not None
 
     @jwt.revoked_token_loader
     def revoked_token_response(jwt_header, jwt_payload):
@@ -76,8 +85,13 @@ def create_app() -> Flask:
         from flask import jsonify
         return jsonify({"status": "healthy", "service": "Secure Document Management API"}), 200
 
-    # Import models so Flask-Migrate can discover them
+    # Import models and ensure database tables exist on startup
     with app.app_context():
         from app import models  # noqa: F401
+        try:
+            db.create_all()
+        except Exception as exc:
+            # Handle harmless race conditions if multiple workers boot concurrently
+            app.logger.warning(f"db.create_all() notice: {exc}")
 
     return app

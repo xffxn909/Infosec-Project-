@@ -18,10 +18,16 @@ from flask_jwt_extended import (
 from app import db, jwt_blocklist
 from app.auth import auth_bp
 from app.auth.decorators import jwt_required_with_mfa, role_required
-from app.models import RoleEnum, User
+from app.models import RevokedToken, RoleEnum, User
 from app.utils import generate_user_keys, log_action
 
 ph = PasswordHasher()
+
+
+@auth_bp.route("/setup-status", methods=["GET"])
+def setup_status():
+    """Return whether an initial admin user has been registered."""
+    return jsonify({"initialized": User.query.count() > 0}), 200
 
 
 @auth_bp.route("/register", methods=["POST"])
@@ -72,8 +78,8 @@ def register():
         try:
             from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
             verify_jwt_in_request()
-            caller_id = get_jwt_identity()
-            caller = User.query.get(caller_id)
+            caller_id = int(get_jwt_identity())
+            caller = db.session.get(User, caller_id)
             if caller is None or caller.role != RoleEnum.admin:
                 return jsonify({"error": "Only admins can register new users."}), 403
         except Exception:
@@ -167,7 +173,7 @@ def login():
                        {"reason": "bad_totp"})
             return jsonify({"error": "Invalid MFA code."}), 401
 
-    access_token = create_access_token(identity=user.id)
+    access_token = create_access_token(identity=str(user.id))
 
     log_action(user.id, "login", "user", user.id, request.remote_addr, None)
 
@@ -188,8 +194,8 @@ def mfa_setup():
     Returns:
         200 with ``{"secret": "...", "qr_code": "<base64 PNG>", "otpauth_url": "..."}``.
     """
-    user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
 
     if user is None:
         return jsonify({"error": "User not found."}), 404
@@ -232,8 +238,8 @@ def mfa_verify():
     Returns:
         200 on success, 400 if the code is invalid.
     """
-    user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
 
     if user is None:
         return jsonify({"error": "User not found."}), 404
@@ -242,7 +248,7 @@ def mfa_verify():
         return jsonify({"error": "MFA setup not initiated. Call /mfa/setup first."}), 400
 
     data = request.get_json(silent=True) or {}
-    totp_code = data.get("totp_code", "")
+    totp_code = data.get("totp_code") or data.get("code") or ""
 
     if not totp_code:
         return jsonify({"error": "totp_code is required."}), 400
@@ -256,7 +262,7 @@ def mfa_verify():
 
     log_action(user_id, "mfa_enabled", "user", user_id, request.remote_addr, None)
 
-    return jsonify({"message": "MFA enabled successfully."}), 200
+    return jsonify({"message": "MFA enabled successfully.", "user": user.to_dict()}), 200
 
 
 @auth_bp.route("/me", methods=["GET"])
@@ -267,8 +273,8 @@ def me():
     Returns:
         200 with the user's public data dictionary.
     """
-    user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
 
     if user is None or not user.is_active:
         return jsonify({"error": "User not found or inactive."}), 404
@@ -279,15 +285,18 @@ def me():
 @auth_bp.route("/logout", methods=["POST"])
 @jwt_required()
 def logout():
-    """Invalidate the current JWT by adding its JTI to the in-memory blocklist.
+    """Invalidate the current JWT by persisting its JTI to the blocklist.
 
     Returns:
         200 with a confirmation message.
     """
     jti = get_jwt()["jti"]
     jwt_blocklist.add(jti)
+    if not RevokedToken.query.filter_by(jti=jti).first():
+        db.session.add(RevokedToken(jti=jti))
+        db.session.commit()
 
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
     log_action(user_id, "logout", "user", user_id, request.remote_addr, None)
 
     return jsonify({"message": "Successfully logged out."}), 200

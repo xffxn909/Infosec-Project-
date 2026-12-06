@@ -49,7 +49,7 @@ export default function UploadPage() {
     },
     onError: (err) => {
       setUploadProgress(0)
-      toast.error(err.response?.data?.message || 'Upload failed')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Upload failed')
     },
   })
 

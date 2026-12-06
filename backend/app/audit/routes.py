@@ -12,6 +12,7 @@ from app.auth.decorators import role_required
 from app.models import AuditLog
 
 
+@audit_bp.route("", methods=["GET"])
 @audit_bp.route("/", methods=["GET"])
 @role_required("admin", "manager")
 def list_audit_logs():
@@ -27,6 +28,8 @@ def list_audit_logs():
         Filter by acting user ID.
     action : str, optional
         Filter by action verb (case-insensitive substring match).
+    resource_type : str, optional
+        Filter by resource type (exact match).
     start_date : str, optional
         ISO-8601 date lower bound (inclusive), e.g. ``2024-01-01``.
     end_date : str, optional
@@ -39,6 +42,7 @@ def list_audit_logs():
     per_page = min(request.args.get("per_page", 50, type=int), 200)
     user_id_filter = request.args.get("user_id", type=int)
     action_filter = request.args.get("action", "")
+    resource_type_filter = request.args.get("resource_type", "")
     start_date_str = request.args.get("start_date", "")
     end_date_str = request.args.get("end_date", "")
 
@@ -49,6 +53,9 @@ def list_audit_logs():
 
     if action_filter:
         query = query.filter(AuditLog.action.ilike(f"%{action_filter}%"))
+
+    if resource_type_filter:
+        query = query.filter(AuditLog.resource_type == resource_type_filter)
 
     if start_date_str:
         try:
@@ -89,6 +96,7 @@ def export_audit_logs():
     """
     user_id_filter = request.args.get("user_id", type=int)
     action_filter = request.args.get("action", "")
+    resource_type_filter = request.args.get("resource_type", "")
     start_date_str = request.args.get("start_date", "")
     end_date_str = request.args.get("end_date", "")
 
@@ -99,6 +107,9 @@ def export_audit_logs():
 
     if action_filter:
         query = query.filter(AuditLog.action.ilike(f"%{action_filter}%"))
+
+    if resource_type_filter:
+        query = query.filter(AuditLog.resource_type == resource_type_filter)
 
     if start_date_str:
         try:

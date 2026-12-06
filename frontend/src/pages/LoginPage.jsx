@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import { Lock, Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import { Lock, Eye, EyeOff, ShieldCheck, UserPlus } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { login as apiLogin, verifyMFA } from '../api/auth'
+import { login as apiLogin, register as apiRegister, getSetupStatus } from '../api/auth'
 import { useAuth } from '../context/AuthContext.jsx'
 
 export default function LoginPage() {
@@ -12,34 +12,54 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [mfaRequired, setMfaRequired] = useState(false)
   const [mfaCode, setMfaCode] = useState('')
-  const [tempToken, setTempToken] = useState(null)
+  const [pendingCreds, setPendingCreds] = useState(null)
+  const [needsInit, setNeedsInit] = useState(false)
+  const [registerMode, setRegisterMode] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors },
   } = useForm()
 
-  const onSubmit = async ({ email, password }) => {
+  useEffect(() => {
+    getSetupStatus()
+      .then((res) => {
+        if (res.data?.initialized === false) {
+          setNeedsInit(true)
+          setRegisterMode(true)
+        }
+      })
+      .catch(() => {})
+  }, [])
+
+  const onSubmit = async ({ email, password, full_name }) => {
     setLoading(true)
     try {
+      if (registerMode) {
+        await apiRegister({ email, password, full_name, role: 'admin' })
+        toast.success('Initial admin account created! Signing you in…')
+        setNeedsInit(false)
+        setRegisterMode(false)
+      }
+
       const res = await apiLogin(email, password)
       const data = res.data
-
-      if (data.mfa_required) {
-        // Backend signals MFA step needed
-        setTempToken(data.temp_token || null)
+      login(data.access_token, data.user)
+      toast.success(`Welcome back, ${data.user?.full_name || 'User'}!`)
+      navigate('/dashboard')
+    } catch (err) {
+      const respData = err.response?.data
+      if (respData?.mfa_required) {
+        setPendingCreds({ email, password })
         setMfaRequired(true)
         toast('Enter your authenticator code', { icon: '🔐' })
       } else {
-        login(data.access_token, data.user)
-        toast.success(`Welcome back, ${data.user?.full_name || 'User'}!`)
-        navigate('/dashboard')
+        const msg = respData?.error || respData?.message || 'Login failed'
+        toast.error(msg)
       }
-    } catch (err) {
-      const msg = err.response?.data?.message || err.response?.data?.error || 'Login failed'
-      toast.error(msg)
     } finally {
       setLoading(false)
     }
@@ -47,16 +67,16 @@ export default function LoginPage() {
 
   const handleMFASubmit = async (e) => {
     e.preventDefault()
-    if (!mfaCode.trim()) return
+    if (!mfaCode.trim() || !pendingCreds) return
     setLoading(true)
     try {
-      const res = await verifyMFA(mfaCode)
+      const res = await apiLogin(pendingCreds.email, pendingCreds.password, mfaCode)
       const data = res.data
       login(data.access_token, data.user)
       toast.success('Authenticated successfully!')
       navigate('/dashboard')
     } catch (err) {
-      const msg = err.response?.data?.message || 'Invalid MFA code'
+      const msg = err.response?.data?.error || err.response?.data?.message || 'Invalid MFA code'
       toast.error(msg)
     } finally {
       setLoading(false)
@@ -82,8 +102,34 @@ export default function LoginPage() {
           <div className="px-8 py-8">
             {!mfaRequired ? (
               <>
-                <h2 className="text-xl font-semibold text-gray-800 mb-6">Sign in to your account</h2>
+                <h2 className="text-xl font-semibold text-gray-800 mb-6 flex items-center gap-2">
+                  {registerMode ? (
+                    <>
+                      <UserPlus className="text-blue-500" size={20} />
+                      Initialize Admin Account
+                    </>
+                  ) : (
+                    'Sign in to your account'
+                  )}
+                </h2>
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+                  {registerMode && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Full Name
+                      </label>
+                      <input
+                        type="text"
+                        {...register('full_name', { required: 'Full name is required' })}
+                        className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                        placeholder="System Administrator"
+                      />
+                      {errors.full_name && (
+                        <p className="text-red-500 text-xs mt-1">{errors.full_name.message}</p>
+                      )}
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Email address
@@ -126,8 +172,29 @@ export default function LoginPage() {
                     disabled={loading}
                     className="w-full py-2.5 px-4 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white font-medium rounded-lg transition-colors text-sm"
                   >
-                    {loading ? 'Signing in…' : 'Sign in'}
+                    {loading
+                      ? registerMode
+                        ? 'Creating account…'
+                        : 'Signing in…'
+                      : registerMode
+                        ? 'Create Admin Account'
+                        : 'Sign in'}
                   </button>
+
+                  {needsInit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegisterMode(!registerMode)
+                        reset()
+                      }}
+                      className="w-full text-xs text-blue-600 hover:text-blue-700 text-center"
+                    >
+                      {registerMode
+                        ? 'Already initialized? Sign in instead'
+                        : 'First-time setup? Create initial admin account'}
+                    </button>
+                  )}
                 </form>
               </>
             ) : (

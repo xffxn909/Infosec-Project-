@@ -9,8 +9,9 @@
 # =============================================================================
 
 set -euo pipefail
+export MSYS_NO_PATHCONV=1
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && (pwd -W 2>/dev/null || pwd))"
 PKI_DIR="$SCRIPT_DIR"
 INT_DIR="$PKI_DIR/intermediate-ca"
 ROOT_DIR="$PKI_DIR/root-ca"

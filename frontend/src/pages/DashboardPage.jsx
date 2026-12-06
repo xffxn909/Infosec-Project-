@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { FileText, CheckCircle, Clock, Activity } from 'lucide-react'
 import { getStats } from '../api/admin'
 import { getAuditLogs } from '../api/audit'
+import { listDocuments } from '../api/documents'
 import { useAuth } from '../context/AuthContext.jsx'
 import { formatDistanceToNow } from 'date-fns'
 
@@ -21,20 +22,40 @@ function StatCard({ icon: Icon, label, value, color }) {
 
 export default function DashboardPage() {
   const { role } = useAuth()
+  const isPrivileged = role === 'admin' || role === 'manager'
 
   const { data: statsData } = useQuery({
     queryKey: ['stats'],
     queryFn: () => getStats().then((r) => r.data),
-    enabled: role === 'admin' || role === 'manager',
+    enabled: isPrivileged,
+  })
+
+  const { data: docsData } = useQuery({
+    queryKey: ['documents'],
+    queryFn: () => listDocuments().then((r) => r.data),
+    enabled: !isPrivileged,
   })
 
   const { data: auditData } = useQuery({
     queryKey: ['recentAudit'],
     queryFn: () => getAuditLogs({ per_page: 5 }).then((r) => r.data),
+    enabled: isPrivileged,
   })
 
   const stats = statsData || {}
-  const recentLogs = auditData?.logs || auditData?.items || []
+  const staffDocs = docsData?.documents || []
+  const totalDocs = isPrivileged
+    ? (stats.documents?.total ?? stats.total_documents)
+    : staffDocs.length
+  const signedDocs = isPrivileged
+    ? ((stats.documents?.signed ?? 0) + (stats.documents?.verified ?? 0) || stats.signed_documents)
+    : staffDocs.filter((d) => d.status === 'signed' || d.status === 'verified').length
+  const draftDocs = isPrivileged
+    ? (stats.documents?.draft ?? stats.draft_documents)
+    : staffDocs.filter((d) => d.status === 'draft').length
+  const totalUsers = isPrivileged ? (stats.users?.total ?? stats.total_users) : 1
+
+  const recentLogs = auditData?.logs || stats.recent_activity || auditData?.items || []
 
   return (
     <div className="space-y-6">
@@ -48,25 +69,25 @@ export default function DashboardPage() {
         <StatCard
           icon={FileText}
           label="Total Documents"
-          value={stats.total_documents}
+          value={totalDocs}
           color="bg-blue-500"
         />
         <StatCard
           icon={CheckCircle}
-          label="Signed Documents"
-          value={stats.signed_documents}
+          label="Signed / Verified"
+          value={signedDocs}
           color="bg-green-500"
         />
         <StatCard
           icon={Clock}
           label="Pending / Draft"
-          value={stats.draft_documents}
+          value={draftDocs}
           color="bg-yellow-500"
         />
         <StatCard
           icon={Activity}
-          label="Total Users"
-          value={stats.total_users}
+          label={isPrivileged ? 'Total Users' : 'My Account'}
+          value={totalUsers}
           color="bg-purple-500"
         />
       </div>
@@ -77,7 +98,11 @@ export default function DashboardPage() {
           <Activity size={18} className="text-blue-500" />
           Recent Activity
         </h3>
-        {recentLogs.length === 0 ? (
+        {!isPrivileged ? (
+          <p className="text-sm text-gray-400">
+            Audit logs are visible to Managers and Administrators.
+          </p>
+        ) : recentLogs.length === 0 ? (
           <p className="text-sm text-gray-400">No recent activity.</p>
         ) : (
           <div className="space-y-3">
@@ -86,7 +111,9 @@ export default function DashboardPage() {
                 <div className="w-2 h-2 mt-2 rounded-full bg-blue-400 flex-shrink-0" />
                 <div className="flex-1">
                   <p className="text-sm text-gray-700">
-                    <span className="font-medium">{log.user?.full_name || log.user_email || 'System'}</span>
+                    <span className="font-medium">
+                      {log.user?.full_name || log.user_name || log.user_email || 'System'}
+                    </span>
                     {' — '}
                     <span className="text-gray-500">{log.action}</span>
                     {log.resource_type && (

@@ -3,7 +3,7 @@
 > **InfoSec Semester Project** — FAST-NUCES  
 > **Course:** Information Security  
 > **Repository:** `https://github.com/xffxn909/Infosec-Project-`  
-> **Branch:** `sibgatullah`
+> **Branch:** `main`
 
 ---
 
@@ -121,6 +121,9 @@ python scripts/cracking_demo.py
 
 # 3. Automated Backup & Restore Drill
 bash scripts/backup.sh --test-restore
+
+# 4. Run Automated Backend & Standalone Test Suite
+python -m unittest discover -s backend/tests -v
 ```
 
 ---

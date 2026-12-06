@@ -11,29 +11,31 @@ export default function AuditPage() {
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['audit-logs', page, actionFilter, resourceFilter],
-    queryFn: () => getAuditLogs({ page, action: actionFilter, resource_type: resourceFilter }),
-    keepPreviousData: true,
+    queryFn: () =>
+      getAuditLogs({ page, action: actionFilter, resource_type: resourceFilter }).then((r) => r.data),
+    placeholderData: (prev) => prev,
   })
 
   const handleExport = async () => {
     try {
       toast.loading('Generating immutable audit log export...', { id: 'export' })
-      const blob = await exportAuditLogs()
-      const url = window.URL.createObjectURL(new Blob([blob]))
+      const res = await exportAuditLogs({ action: actionFilter, resource_type: resourceFilter })
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }))
       const link = document.createElement('a')
       link.href = url
       link.setAttribute('download', `audit_log_${new Date().toISOString().slice(0, 10)}.csv`)
       document.body.appendChild(link)
       link.click()
       link.parentNode.removeChild(link)
+      window.URL.revokeObjectURL(url)
       toast.success('Audit log CSV exported successfully', { id: 'export' })
     } catch (err) {
-      toast.error('Failed to export audit log', { id: 'export' })
+      toast.error(err.response?.data?.error || 'Failed to export audit log', { id: 'export' })
     }
   }
 
   const logs = data?.logs || []
-  const totalPages = data?.total_pages || 1
+  const totalPages = data?.pages || data?.total_pages || 1
 
   return (
     <div className="space-y-6">
@@ -81,13 +83,20 @@ export default function AuditPage() {
           className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="">All Actions</option>
-          <option value="DOCUMENT_UPLOAD">Document Upload</option>
-          <option value="DOCUMENT_SIGN">Digital Signature</option>
-          <option value="DOCUMENT_VERIFY">Integrity Verification</option>
-          <option value="DOCUMENT_DOWNLOAD">Document Download</option>
-          <option value="USER_LOGIN">User Login</option>
-          <option value="USER_REGISTER">User Registration</option>
-          <option value="MFA_ENABLED">MFA Enabled</option>
+          <option value="upload">Document Upload</option>
+          <option value="sign">Digital Signature</option>
+          <option value="verify">Integrity Verification</option>
+          <option value="download">Document Download</option>
+          <option value="delete">Document Delete</option>
+          <option value="integrity_failure">Integrity Failure</option>
+          <option value="login">User Login</option>
+          <option value="login_failed">Login Failed</option>
+          <option value="logout">User Logout</option>
+          <option value="register">User Registration</option>
+          <option value="mfa_enabled">MFA Enabled</option>
+          <option value="admin_create_user">Admin Create User</option>
+          <option value="admin_update_user">Admin Update User</option>
+          <option value="admin_deactivate_user">Admin Deactivate User</option>
         </select>
 
         <select
@@ -100,8 +109,6 @@ export default function AuditPage() {
         >
           <option value="">All Resource Types</option>
           <option value="document">Documents</option>
-          <option value="signature">Signatures</option>
-          <option value="auth">Auth & Sessions</option>
           <option value="user">User Accounts</option>
         </select>
       </div>

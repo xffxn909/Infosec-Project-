@@ -2,7 +2,9 @@
 
 import base64
 import hashlib
+import os
 
+from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.backends import default_backend
@@ -61,25 +63,52 @@ def sign_document(filepath: str, private_key_pem: bytes) -> str:
     return base64.b64encode(signature).decode("utf-8")
 
 
+def _load_public_key_or_cert(pem_bytes: bytes):
+    """Load an RSA/asymmetric public key from either a public key PEM or X.509 certificate PEM."""
+    if b"BEGIN CERTIFICATE" in pem_bytes:
+        cert = x509.load_pem_x509_certificate(pem_bytes, backend=default_backend())
+        return cert.public_key()
+    return serialization.load_pem_public_key(pem_bytes, backend=default_backend())
+
+
+def is_certificate_revoked(pem_bytes: bytes, crl_dir: str) -> bool:
+    """Return True if *pem_bytes* is an X.509 cert whose serial is listed in any CRL in *crl_dir*."""
+    if b"BEGIN CERTIFICATE" not in pem_bytes or not crl_dir or not os.path.isdir(crl_dir):
+        return False
+    try:
+        cert = x509.load_pem_x509_certificate(pem_bytes, backend=default_backend())
+        for name in os.listdir(crl_dir):
+            if not name.endswith(".pem"):
+                continue
+            crl_path = os.path.join(crl_dir, name)
+            with open(crl_path, "rb") as f:
+                crl_data = f.read()
+            if b"BEGIN X509 CRL" not in crl_data:
+                continue
+            crl = x509.load_pem_x509_crl(crl_data, backend=default_backend())
+            if crl.get_revoked_certificate_by_serial_number(cert.serial_number) is not None:
+                return True
+    except Exception:
+        return False
+    return False
+
+
 def verify_signature(filepath: str, signature_b64: str, public_key_pem: bytes) -> bool:
     """Verify an RSA-PSS signature against a file.
 
     Re-computes the SHA-256 hash of the file at ``filepath`` and checks it
-    against the provided signature using the supplied public key.
+    against the provided signature using the supplied public key or X.509 cert.
 
     Args:
         filepath: Path to the file to verify.
         signature_b64: Base-64 encoded signature (as returned by sign_document).
-        public_key_pem: PEM-encoded RSA public key bytes.
+        public_key_pem: PEM-encoded RSA public key or X.509 certificate bytes.
 
     Returns:
         True when the signature is valid; False otherwise.
     """
     try:
-        public_key = serialization.load_pem_public_key(
-            public_key_pem,
-            backend=default_backend(),
-        )
+        public_key = _load_public_key_or_cert(public_key_pem)
 
         file_hash = bytes.fromhex(compute_sha256(filepath))
         signature = base64.b64decode(signature_b64)

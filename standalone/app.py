@@ -69,7 +69,12 @@ def bootstrap():
     int_key_path = PKI_DIR / "intermediate_ca.key"
     int_cert_path = PKI_DIR / "intermediate_ca.crt"
 
-    if not root_cert_path.exists():
+    if not (
+        root_cert_path.exists()
+        and root_key_path.exists()
+        and int_cert_path.exists()
+        and int_key_path.exists()
+    ):
         print("[Bootstrap] Building PKI hierarchy…")
         root_key, root_cert = create_root_ca()
         int_key, int_cert = create_intermediate_ca(root_key, root_cert)
