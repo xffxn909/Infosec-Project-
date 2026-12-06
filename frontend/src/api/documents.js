@@ -1,12 +1,13 @@
 import client from './client'
 
-export const uploadDocument = (formData) =>
+export const uploadDocument = (formData, config = {}) =>
   client.post('/documents/upload', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
+    ...config,
+    headers: { 'Content-Type': 'multipart/form-data', ...config.headers },
   })
 
 export const listDocuments = () =>
-  client.get('/documents')
+  client.get('/documents/')
 
 export const getDocument = (id) =>
   client.get(`/documents/${id}`)

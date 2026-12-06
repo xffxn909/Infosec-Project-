@@ -10,7 +10,12 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from app import db
 from app.auth.decorators import role_required
 from app.documents import documents_bp
-from app.documents.crypto import compute_sha256, sign_document, verify_signature
+from app.documents.crypto import (
+    compute_sha256,
+    is_certificate_revoked,
+    sign_document,
+    verify_signature,
+)
 from app.models import Document, RoleEnum, Signature, StatusEnum, User
 from app.utils import allowed_file, log_action
 
@@ -45,7 +50,7 @@ def upload_document():
     Returns:
         201 with the new document's data, or an appropriate error response.
     """
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
 
     if "file" not in request.files:
         return jsonify({"error": "No file part in the request."}), 400
@@ -100,6 +105,7 @@ def upload_document():
         return jsonify({"error": "Upload failed. Please try again."}), 500
 
 
+@documents_bp.route("", methods=["GET"])
 @documents_bp.route("/", methods=["GET"])
 @jwt_required()
 def list_documents():
@@ -111,8 +117,8 @@ def list_documents():
     Returns:
         200 with a JSON array of document dictionaries.
     """
-    user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
 
     if user is None or not user.is_active:
         return jsonify({"error": "User not found."}), 404
@@ -136,8 +142,8 @@ def get_document(doc_id: int):
     Returns:
         200 with document data, or 404 / 403 as appropriate.
     """
-    user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
     doc = Document.query.filter_by(id=doc_id, is_deleted=False).first()
 
     if doc is None:
@@ -167,8 +173,8 @@ def download_document(doc_id: int):
         The file as an attachment, or an error response if the hash does not
         match (indicating file tampering).
     """
-    user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
     doc = Document.query.filter_by(id=doc_id, is_deleted=False).first()
 
     if doc is None:
@@ -218,8 +224,8 @@ def sign_document_route(doc_id: int):
     Returns:
         200 with the new signature record, or an error response.
     """
-    user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
     doc = Document.query.filter_by(id=doc_id, is_deleted=False).first()
 
     if doc is None:
@@ -286,8 +292,8 @@ def verify_document(doc_id: int):
     Returns:
         200 with a detailed verification report.
     """
-    user_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
     doc = Document.query.filter_by(id=doc_id, is_deleted=False).first()
 
     if doc is None:
@@ -314,12 +320,18 @@ def verify_document(doc_id: int):
     result["current_hash"] = current_hash
 
     # 2. Signature verification
+    pki_crl_dir = os.path.join(
+        os.path.dirname(os.path.dirname(current_app.config["KEYS_FOLDER"])),
+        "pki",
+        "crl",
+    )
     all_sigs_valid = True
     for sig in doc.signatures:
-        signer = User.query.get(sig.signer_id)
+        signer = db.session.get(User, sig.signer_id)
         sig_result = {
             "signature_id": sig.id,
             "signer_id": sig.signer_id,
+            "signer_name": signer.full_name if signer else "unknown",
             "signer_email": signer.email if signer else "unknown",
             "signed_at": sig.signed_at.isoformat(),
             "valid": False,
@@ -329,11 +341,17 @@ def verify_document(doc_id: int):
             try:
                 with open(signer.signing_cert_path, "rb") as pf:
                     public_key_pem = pf.read()
-                is_valid = verify_signature(filepath, sig.signature_data, public_key_pem)
-                sig_result["valid"] = is_valid
-                sig.is_valid = is_valid
-                if not is_valid:
+                if is_certificate_revoked(public_key_pem, pki_crl_dir):
+                    sig_result["valid"] = False
+                    sig_result["error"] = "Signer certificate has been revoked."
+                    sig.is_valid = False
                     all_sigs_valid = False
+                else:
+                    is_valid = verify_signature(filepath, sig.signature_data, public_key_pem)
+                    sig_result["valid"] = is_valid
+                    sig.is_valid = is_valid
+                    if not is_valid:
+                        all_sigs_valid = False
             except Exception as exc:
                 sig_result["valid"] = False
                 sig_result["error"] = str(exc)
@@ -379,7 +397,7 @@ def delete_document(doc_id: int):
         200 on success, 404 if not found.
     """
     from flask_jwt_extended import get_jwt_identity
-    user_id = get_jwt_identity()
+    user_id = int(get_jwt_identity())
 
     doc = Document.query.filter_by(id=doc_id, is_deleted=False).first()
     if doc is None:
