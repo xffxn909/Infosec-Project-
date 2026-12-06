@@ -18,10 +18,14 @@ class Config:
     SECRET_KEY: str = os.environ.get("SECRET_KEY", "change-this-secret-key")
     DEBUG: bool = os.environ.get("FLASK_DEBUG", "0") == "1"
 
-    # Database
-    SQLALCHEMY_DATABASE_URI: str = os.environ.get(
-        "DATABASE_URL", "postgresql://user:password@localhost:5432/securedocs"
+    # Database (defaults to local SQLite for dev/test; Docker/cloud set DATABASE_URL)
+    _default_sqlite = "sqlite:///" + os.path.join(
+        os.path.dirname(os.path.dirname(__file__)), "securedocs.db"
     )
+    _raw_db_url: str = os.environ.get("DATABASE_URL") or _default_sqlite
+    if _raw_db_url.startswith("postgres://"):
+        _raw_db_url = _raw_db_url.replace("postgres://", "postgresql://", 1)
+    SQLALCHEMY_DATABASE_URI: str = _raw_db_url
     SQLALCHEMY_TRACK_MODIFICATIONS: bool = False
 
     # JWT

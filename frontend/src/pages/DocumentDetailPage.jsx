@@ -50,23 +50,25 @@ export default function DocumentDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['documents'] })
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to sign document')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to sign document')
     },
   })
 
   const verifyMutation = useMutation({
     mutationFn: () => verifyDocument(id),
     onSuccess: (res) => {
-      const result = res.data
+      const result = res.data?.verification || res.data
       setVerifyResult(result)
-      if (result.valid || result.integrity_ok) {
-        toast.success('Document integrity verified!')
+      queryClient.invalidateQueries({ queryKey: ['document', id] })
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+      if (result.overall_valid ?? result.valid ?? result.integrity_ok) {
+        toast.success('Document integrity & signatures verified!')
       } else {
-        toast.error('Integrity check failed — document may be tampered!')
+        toast.error('Verification failed — document or signature may be invalid!')
       }
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Verification failed')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Verification failed')
     },
   })
 
@@ -77,7 +79,7 @@ export default function DocumentDetailPage() {
       navigate('/documents')
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to delete')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to delete')
     },
   })
 
@@ -229,31 +231,39 @@ export default function DocumentDetailPage() {
       </div>
 
       {/* Verify Result */}
-      {verifyResult && (
-        <div
-          className={`rounded-xl border p-5 flex items-start gap-3 ${
-            verifyResult.valid || verifyResult.integrity_ok
-              ? 'bg-green-50 border-green-200'
-              : 'bg-red-50 border-red-200'
-          }`}
-        >
-          {verifyResult.valid || verifyResult.integrity_ok ? (
-            <CheckCircle className="text-green-500 mt-0.5" size={20} />
-          ) : (
-            <XCircle className="text-red-500 mt-0.5" size={20} />
-          )}
-          <div>
-            <p className="font-medium text-sm">
-              {verifyResult.valid || verifyResult.integrity_ok
-                ? 'Integrity Verified — document has not been tampered with.'
-                : 'Integrity Failed — document hash does not match!'}
-            </p>
-            {verifyResult.message && (
-              <p className="text-xs mt-1 text-gray-600">{verifyResult.message}</p>
+      {verifyResult && (() => {
+        const isOk = Boolean(verifyResult.overall_valid ?? verifyResult.valid ?? verifyResult.integrity_ok)
+        return (
+          <div
+            className={`rounded-xl border p-5 flex items-start gap-3 ${
+              isOk ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
+            }`}
+          >
+            {isOk ? (
+              <CheckCircle className="text-green-500 mt-0.5 flex-shrink-0" size={20} />
+            ) : (
+              <XCircle className="text-red-500 mt-0.5 flex-shrink-0" size={20} />
             )}
+            <div className="space-y-1">
+              <p className="font-medium text-sm">
+                {isOk
+                  ? 'Integrity Verified — SHA-256 hash and digital signatures are valid.'
+                  : verifyResult.hash_valid === false
+                    ? 'Integrity Failed — document hash does not match!'
+                    : 'Verification Failed — one or more signatures are invalid!'}
+              </p>
+              {verifyResult.hash_valid !== undefined && (
+                <p className="text-xs text-gray-600">
+                  SHA-256 Hash Check: {verifyResult.hash_valid ? 'Passed' : 'Failed'}
+                </p>
+              )}
+              {verifyResult.message && (
+                <p className="text-xs mt-1 text-gray-600">{verifyResult.message}</p>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Signatures */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">

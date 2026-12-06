@@ -1,27 +1,37 @@
 import { useState } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { setupMFA, verifyMFA } from '../api/auth.js'
+import { useAuth } from '../context/AuthContext.jsx'
 import { useNavigate } from 'react-router-dom'
-import { Shield, KeyRound, CheckCircle, ArrowLeft, RefreshCw } from 'lucide-react'
+import { Shield, KeyRound, ArrowLeft, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 export default function MFASetupPage() {
   const navigate = useNavigate()
+  const { setUser } = useAuth()
   const [code, setCode] = useState('')
 
   const { data, isLoading } = useQuery({
     queryKey: ['mfa-setup-data'],
-    queryFn: setupMFA,
+    queryFn: () => setupMFA().then((r) => r.data),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false,
   })
 
   const verifyMutation = useMutation({
     mutationFn: (token) => verifyMFA(token),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (res.data?.user) {
+        setUser(res.data.user)
+      } else {
+        setUser((prev) => (prev ? { ...prev, mfa_enabled: true } : prev))
+      }
       toast.success('MFA successfully enabled! Your account is now protected.')
       navigate('/profile')
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Invalid 6-digit TOTP code')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Invalid 6-digit TOTP code')
     },
   })
 
@@ -62,9 +72,9 @@ export default function MFASetupPage() {
         ) : (
           <div className="space-y-4">
             <div className="flex justify-center p-4 bg-gray-50 rounded-xl border border-gray-100">
-              {data?.qr_code_image ? (
+              {data?.qr_code || data?.qr_code_image ? (
                 <img
-                  src={`data:image/png;base64,${data.qr_code_image}`}
+                  src={`data:image/png;base64,${data.qr_code || data.qr_code_image}`}
                   alt="MFA QR Code"
                   className="w-48 h-48 rounded shadow-sm"
                 />
@@ -100,10 +110,10 @@ export default function MFASetupPage() {
 
               <button
                 type="submit"
-                disabled={verifyMutation.isLoading || code.length !== 6}
+                disabled={verifyMutation.isPending || code.length !== 6}
                 className="w-full py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
               >
-                {verifyMutation.isLoading ? 'Verifying...' : 'Verify & Enable MFA'}
+                {verifyMutation.isPending ? 'Verifying...' : 'Verify & Enable MFA'}
               </button>
             </form>
           </div>

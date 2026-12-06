@@ -14,43 +14,43 @@ export default function AdminPage() {
     role: 'staff',
   })
 
-  const { data: users = [], isLoading, isFetching } = useQuery({
+  const { data: users = [], isLoading } = useQuery({
     queryKey: ['admin-users'],
-    queryFn: getUsers,
+    queryFn: () => getUsers().then((r) => r.data?.users || []),
   })
 
   const createMutation = useMutation({
     mutationFn: createUser,
     onSuccess: () => {
-      queryClient.invalidateQueries(['admin-users'])
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] })
       toast.success('User account and RSA cryptographic keys created!')
       setShowModal(false)
       setFormData({ email: '', full_name: '', password: '', role: 'staff' })
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to create user')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to create user')
     },
   })
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => updateUser(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['admin-users'])
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] })
       toast.success('User updated successfully')
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to update user')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to update user')
     },
   })
 
   const deleteMutation = useMutation({
     mutationFn: deleteUser,
     onSuccess: () => {
-      queryClient.invalidateQueries(['admin-users'])
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] })
       toast.success('User deactivated')
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to deactivate user')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to deactivate user')
     },
   })
 
@@ -237,10 +237,10 @@ export default function AdminPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={createMutation.isLoading}
+                  disabled={createMutation.isPending}
                   className="px-4 py-2 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {createMutation.isLoading ? 'Creating...' : 'Create Account'}
+                  {createMutation.isPending ? 'Creating...' : 'Create Account'}
                 </button>
               </div>
             </form>
