@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import os
+from datetime import datetime, timezone
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -72,25 +73,71 @@ def _load_public_key_or_cert(pem_bytes: bytes):
 
 
 def is_certificate_revoked(pem_bytes: bytes, crl_dir: str) -> bool:
-    """Return True if *pem_bytes* is an X.509 cert whose serial is listed in any CRL in *crl_dir*."""
-    if b"BEGIN CERTIFICATE" not in pem_bytes or not crl_dir or not os.path.isdir(crl_dir):
+    """Check a certificate against a current, issuer-verified CRL.
+
+    A missing, invalid, stale, or unverifiable CRL raises ``ValueError`` so
+    callers fail closed instead of accepting an unverifiable certificate.
+    Raw public keys have no certificate revocation status and return False.
+    """
+    if b"BEGIN CERTIFICATE" not in pem_bytes:
         return False
-    try:
-        cert = x509.load_pem_x509_certificate(pem_bytes, backend=default_backend())
-        for name in os.listdir(crl_dir):
-            if not name.endswith(".pem"):
+    if not crl_dir or not os.path.isdir(crl_dir):
+        raise ValueError("Certificate revocation status cannot be checked: CRL directory is unavailable.")
+
+    cert = x509.load_pem_x509_certificate(pem_bytes, backend=default_backend())
+    pki_dir = os.path.dirname(crl_dir)
+    issuer_certs = []
+    for ca_dir, name in (
+        (os.path.join(pki_dir, "intermediate-ca"), "intermediate_ca_cert.pem"),
+        (os.path.join(pki_dir, "root-ca"), "root_ca_cert.pem"),
+    ):
+        path = os.path.join(ca_dir, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as stream:
+                issuer_certs.append(x509.load_pem_x509_certificate(stream.read(), backend=default_backend()))
+
+    matching_crls = []
+    for name in os.listdir(crl_dir):
+        if not name.lower().endswith((".pem", ".crl")):
+            continue
+        with open(os.path.join(crl_dir, name), "rb") as stream:
+            crl_data = stream.read()
+        if b"BEGIN X509 CRL" not in crl_data:
+            continue
+        crl = x509.load_pem_x509_crl(crl_data, backend=default_backend())
+        issuers = [issuer for issuer in issuer_certs if issuer.subject == crl.issuer]
+        if not issuers:
+            continue
+        for issuer in issuers:
+            if cert.issuer != issuer.subject:
                 continue
-            crl_path = os.path.join(crl_dir, name)
-            with open(crl_path, "rb") as f:
-                crl_data = f.read()
-            if b"BEGIN X509 CRL" not in crl_data:
-                continue
-            crl = x509.load_pem_x509_crl(crl_data, backend=default_backend())
-            if crl.get_revoked_certificate_by_serial_number(cert.serial_number) is not None:
-                return True
-    except Exception:
-        return False
-    return False
+            public_key = issuer.public_key()
+            if not isinstance(public_key, rsa.RSAPublicKey):
+                raise ValueError("Unsupported CRL issuer key type.")
+            public_key.verify(
+                cert.signature,
+                cert.tbs_certificate_bytes,
+                padding.PKCS1v15(),
+                cert.signature_hash_algorithm,
+            )
+            public_key.verify(
+                crl.signature,
+                crl.tbs_certlist_bytes,
+                padding.PKCS1v15(),
+                crl.signature_hash_algorithm,
+            )
+            now = datetime.now(timezone.utc)
+            last_update = crl.last_update.replace(tzinfo=timezone.utc)
+            next_update = crl.next_update
+            if next_update is None:
+                raise ValueError("CRL has no nextUpdate and cannot be trusted as current.")
+            if last_update > now or next_update.replace(tzinfo=timezone.utc) < now:
+                raise ValueError("CRL is not current.")
+            matching_crls.append(crl)
+
+    if not matching_crls:
+        raise ValueError("No valid CRL was found for the certificate issuer.")
+    return any(crl.get_revoked_certificate_by_serial_number(cert.serial_number) is not None for crl in matching_crls)
 
 
 def verify_signature(filepath: str, signature_b64: str, public_key_pem: bytes) -> bool:
