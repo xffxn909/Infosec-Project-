@@ -111,6 +111,10 @@ def is_certificate_revoked(pem_bytes: bytes, crl_dir: str) -> bool:
         for issuer in issuers:
             if cert.issuer != issuer.subject:
                 continue
+            now = datetime.now(timezone.utc)
+            for item in (cert, issuer):
+                if not item.not_valid_before_utc <= now <= item.not_valid_after_utc:
+                    raise ValueError("Certificate is outside its validity period.")
             public_key = issuer.public_key()
             if not isinstance(public_key, rsa.RSAPublicKey):
                 raise ValueError("Unsupported CRL issuer key type.")

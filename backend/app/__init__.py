@@ -51,7 +51,7 @@ def create_app(config_override: dict | None = None) -> Flask:
         jti = jwt_payload.get("jti")
         if jti in jwt_blocklist:
             return True
-        from app.models import RevokedToken, User
+        from app.models import RevokedToken, SessionGeneration, User
         if db.session.query(RevokedToken.id).filter_by(jti=jti).first() is not None:
             return True
         # Apply deactivations to existing sessions as well as new logins.
@@ -59,7 +59,10 @@ def create_app(config_override: dict | None = None) -> Flask:
         if not isinstance(subject, str) or not subject.isdecimal():
             return True
         user = db.session.get(User, int(subject))
-        return user is None or not user.is_active
+        if user is None or not user.is_active:
+            return True
+        generation = db.session.get(SessionGeneration, user.id)
+        return jwt_payload.get("generation") != (generation.value if generation else None)
 
     @jwt.revoked_token_loader
     def revoked_token_response(jwt_header, jwt_payload):

@@ -1,5 +1,7 @@
 """Admin routes: user management and dashboard statistics."""
 
+from uuid import uuid4
+
 from argon2 import PasswordHasher
 from flask import jsonify, request
 from flask_jwt_extended import get_jwt_identity
@@ -7,10 +9,14 @@ from flask_jwt_extended import get_jwt_identity
 from app import db
 from app.admin import admin_bp
 from app.auth.decorators import role_required
-from app.models import AuditLog, Document, RoleEnum, Signature, StatusEnum, User
+from app.models import AuditLog, Document, RoleEnum, SessionGeneration, Signature, StatusEnum, User
 from app.utils import generate_user_keys, log_action
 
 ph = PasswordHasher()
+
+
+def rotate_sessions(user_id):
+    db.session.merge(SessionGeneration(user_id=user_id, value=uuid4().hex))
 
 
 @admin_bp.route("/users", methods=["GET"])
@@ -135,6 +141,9 @@ def update_user(user_id: int):
         user.is_active = bool(data["is_active"])
         changes["is_active"] = user.is_active
 
+    if "role" in changes or "is_active" in changes:
+        rotate_sessions(user_id)
+
     if "full_name" in data and data["full_name"].strip():
         user.full_name = data["full_name"].strip()
         changes["full_name"] = user.full_name
@@ -176,6 +185,7 @@ def deactivate_user(user_id: int):
     if user is None:
         return jsonify({"error": "User not found."}), 404
 
+    rotate_sessions(user_id)
     user.is_active = False
     db.session.commit()
 
