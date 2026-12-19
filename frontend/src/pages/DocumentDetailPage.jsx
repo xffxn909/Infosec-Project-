@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -21,6 +21,38 @@ import {
   deleteDocument,
 } from '../api/documents'
 import { useAuth } from '../context/AuthContext.jsx'
+
+function FilePreview({ doc }) {
+  const [preview, setPreview] = useState(null)
+  const extension = doc.original_filename.split('.').pop().toLowerCase()
+  const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', txt: 'text/plain' }[extension]
+  useEffect(() => () => {
+    if (preview?.url) URL.revokeObjectURL(preview.url)
+  }, [preview])
+  const load = useMutation({
+    mutationFn: async () => (await downloadDocument(doc.id)).data,
+    onSuccess: async (blob) => {
+      if (mime === 'text/plain') {
+        setPreview({ text: await blob.slice(0, 65536).text(), truncated: blob.size > 65536 })
+      } else {
+        setPreview({ url: URL.createObjectURL(blob.slice(0, blob.size, mime)) })
+      }
+    },
+  })
+  if (typeof mime !== 'string') return null
+  return (
+    <section className="paper p-5">
+      <button className="text-link" disabled={load.isPending}
+        onClick={() => preview ? setPreview(null) : load.mutate()}>
+        {preview ? 'Close preview' : load.isPending ? 'Loading…' : 'Preview file'}
+      </button>
+      {load.isError && <p role="alert">Preview unavailable. Check file integrity and access.</p>}
+      {preview && (preview.url
+        ? <img alt={doc.original_filename} src={preview.url} className="mt-4 max-h-96 object-contain" />
+        : <pre className="mt-4 whitespace-pre-wrap overflow-auto max-h-96 text-sm">{preview.text}{preview.truncated && '… (first 64 KB)'}</pre>)}
+    </section>
+  )
+}
 
 const statusColors = {
   draft: 'bg-yellow-100 text-yellow-700',
@@ -232,6 +264,7 @@ function DocumentDetail({ id }) {
         </div>
       </div>
 
+      <FilePreview doc={doc} />
       {/* SHA-256 Hash */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
         <h3 className="text-sm font-semibold text-gray-700 mb-2">SHA-256 Hash</h3>
@@ -267,6 +300,11 @@ function DocumentDetail({ id }) {
                   SHA-256 Hash Check: {verifyResult.hash_valid ? 'Passed' : 'Failed'}
                 </p>
               )}
+              {verifyResult.signatures.map(s => (
+                <p key={s.signature_id} className="text-sm">
+                  {s.signer_name} · {s.valid ? 'Signature valid' : s.error || 'Signature failed'}
+                </p>
+              ))}
               {verifyResult.message && (
                 <p className="text-xs mt-1 text-gray-600">{verifyResult.message}</p>
               )}
