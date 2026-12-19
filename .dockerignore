@@ -1,0 +1,11 @@
+.git
+.env*
+**/node_modules
+**/dist
+**/__pycache__
+**/*.db
+backend/uploads
+backend/keys
+pki
+standalone
+backups

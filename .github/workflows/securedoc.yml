@@ -1,0 +1,55 @@
+name: SecureDoc
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and test
+        run: |
+          pip install -r backend/requirements.txt -r standalone/requirements.txt playwright
+          python -m unittest discover -s backend/tests
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+          python -m playwright install chromium
+          python scripts/browser_smoke.py
+      - name: Exercise Nginx, PostgreSQL and Flask over TLS
+        run: |
+          set -eu
+          bash pki/setup_ca.sh
+          for key in SECRET_KEY JWT_SECRET_KEY POSTGRES_PASSWORD; do
+            echo "$key=$(openssl rand -hex 32)" >> .env
+          done
+          docker compose build
+          docker compose run --rm --no-deps --user root backend chown appuser:appuser uploads keys
+          docker compose up -d --wait db
+          docker compose run --rm --no-deps -T backend python - <<'PY'
+          import sys
+          try:
+              from run import app
+              assert app.test_client().get('/api/health').status_code == 200
+          except Exception as error:
+              sys.exit(type(error).__name__)
+          PY
+          docker compose up -d --wait --wait-timeout 180
+          curl --fail --retry 5 --retry-all-errors --cacert pki/certs/chain.pem https://localhost/ | grep SecureDoc
+          api() { curl -fsS --cacert pki/certs/chain.pem "https://localhost/api/$1" "${@:2}"; }
+          api health | jq -e '.status=="healthy"'
+          payload=$(jq -cn --arg pw "$(openssl rand -hex 16)" '{email:"ci@example.test",password:$pw,full_name:"CI Owner"}')
+          api auth/register -H 'Content-Type: application/json' -d "$payload" | jq -e '.user.role=="admin"'
+          token=$(api auth/login -H 'Content-Type: application/json' -d "$payload" | jq -er .access_token)
+          auth="Authorization: Bearer $token"
+          id=$(api documents/upload -H "$auth" -F title=Test -F "file=@README.md;filename=sample.txt" | jq -er .document.id)
+          api "documents/$id/sign" -X POST -H "$auth" >/dev/null
+          api "documents/$id/verify" -X POST -H "$auth" | jq -e '.verification.overall_valid and .verification.signatures[0].valid'
+      - if: always()
+        run: docker compose down -v
