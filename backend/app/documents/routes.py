@@ -320,11 +320,7 @@ def verify_document(doc_id: int):
     result["current_hash"] = current_hash
 
     # 2. Signature verification
-    pki_crl_dir = os.path.join(
-        os.path.dirname(os.path.dirname(current_app.config["KEYS_FOLDER"])),
-        "pki",
-        "crl",
-    )
+    pki_crl_dir = os.path.join(current_app.config["PKI_DIR"], "crl")
     all_sigs_valid = True
     for sig in doc.signatures:
         signer = db.session.get(User, sig.signer_id)
@@ -344,12 +340,10 @@ def verify_document(doc_id: int):
                 if is_certificate_revoked(public_key_pem, pki_crl_dir):
                     sig_result["valid"] = False
                     sig_result["error"] = "Signer certificate has been revoked."
-                    sig.is_valid = False
                     all_sigs_valid = False
                 else:
                     is_valid = verify_signature(filepath, sig.signature_data, public_key_pem)
                     sig_result["valid"] = is_valid
-                    sig.is_valid = is_valid
                     if not is_valid:
                         all_sigs_valid = False
             except Exception as exc:
@@ -361,12 +355,15 @@ def verify_document(doc_id: int):
             sig_result["error"] = "Signer public key not available."
             all_sigs_valid = False
 
+        sig.is_valid = sig_result["valid"]
         result["signatures"].append(sig_result)
 
     result["overall_valid"] = result["hash_valid"] and all_sigs_valid
 
-    if result["overall_valid"]:
+    if result["overall_valid"] and doc.signatures:
         doc.status = StatusEnum.verified
+    elif doc.status == StatusEnum.verified:
+        doc.status = StatusEnum.signed if doc.signatures else StatusEnum.draft
 
     db.session.commit()
 

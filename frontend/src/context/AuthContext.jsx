@@ -1,9 +1,11 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { getMe } from '../api/auth'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
+  const cache = useQueryClient()
   const [user, setUser] = useState(null)
   const [token, setToken] = useState(() => localStorage.getItem('token'))
   const [loading, setLoading] = useState(true)
@@ -17,29 +19,34 @@ export function AuthProvider({ children }) {
       setLoading(false)
       return
     }
+    let active = true
     getMe()
       .then((res) => {
-        setUser(res.data.user || res.data)
+        if (active) setUser(res.data.user || res.data)
       })
       .catch(() => {
+        if (!active) return
         setToken(null)
         setUser(null)
         localStorage.removeItem('token')
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [token])
 
   const login = useCallback((accessToken, userData) => {
+    cache.clear()
     localStorage.setItem('token', accessToken)
     setToken(accessToken)
     setUser(userData)
-  }, [])
+  }, [cache])
 
   const logout = useCallback(() => {
+    cache.clear()
     localStorage.removeItem('token')
     setToken(null)
     setUser(null)
-  }, [])
+  }, [cache])
 
   if (loading) {
     return (

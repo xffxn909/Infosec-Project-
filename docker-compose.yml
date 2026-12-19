@@ -44,6 +44,7 @@ services:
       - path: .env
         required: false
     environment:
+      PKI_DIR: /app/pki
       DATABASE_URL: postgresql://${POSTGRES_USER:-securedocs}:${POSTGRES_PASSWORD:-changeme}@db:5432/securedocs
     volumes:
       - ./backend/uploads:/app/uploads
@@ -74,7 +75,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     networks:
       - frontend_net
 

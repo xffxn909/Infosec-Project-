@@ -92,7 +92,7 @@ def register():
             verify_jwt_in_request()
             caller_id = int(get_jwt_identity())
             caller = db.session.get(User, caller_id)
-            if caller is None or caller.role != RoleEnum.admin:
+            if caller is None or not caller.is_active or caller.role != RoleEnum.admin:
                 return jsonify({"error": "Only admins can register new users."}), 403
         except Exception:
             return jsonify({"error": "Authentication required to register users."}), 401
@@ -211,6 +211,9 @@ def mfa_setup():
 
     if user is None:
         return jsonify({"error": "User not found."}), 404
+
+    if user.mfa_enabled:
+        return jsonify({"error": "MFA is already enabled."}), 409
 
     secret = pyotp.random_base32()
     totp = pyotp.TOTP(secret)

@@ -2,17 +2,18 @@ import { useState } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { setupMFA, verifyMFA } from '../api/auth.js'
 import { useAuth } from '../context/AuthContext.jsx'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { Shield, KeyRound, ArrowLeft, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 export default function MFASetupPage() {
   const navigate = useNavigate()
-  const { setUser } = useAuth()
+  const { user, setUser } = useAuth()
   const [code, setCode] = useState('')
 
   const { data, isLoading } = useQuery({
-    queryKey: ['mfa-setup-data'],
+    queryKey: ['mfa-setup-data', user.id],
+    enabled: !user.mfa_enabled,
     queryFn: () => setupMFA().then((r) => r.data),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -34,6 +35,8 @@ export default function MFASetupPage() {
       toast.error(err.response?.data?.error || err.response?.data?.message || 'Invalid 6-digit TOTP code')
     },
   })
+
+  if (user.mfa_enabled) return <Navigate to="/profile" replace />
 
   const handleSubmit = (e) => {
     e.preventDefault()

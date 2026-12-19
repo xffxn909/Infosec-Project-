@@ -91,5 +91,8 @@ def create_app(config_override: dict | None = None) -> Flask:
         # Fail startup if the database is unavailable or schema creation fails.
         # Gunicorn uses --preload, so initialization happens before worker forks.
         db.create_all()
+        # Do not let preloaded Gunicorn workers inherit open DB connections.
+        if db.engine.url.database not in (None, ":memory:"):
+            db.engine.dispose()
 
     return app

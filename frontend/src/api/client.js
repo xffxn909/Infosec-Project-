@@ -2,7 +2,7 @@ import axios from 'axios'
 
 const rawApiUrl = import.meta.env.VITE_API_URL
 const baseURL = rawApiUrl
-  ? `${rawApiUrl.startsWith('http') ? rawApiUrl : `https://${rawApiUrl}`.replace(/\/$/, '')}/api`
+  ? `${(rawApiUrl.startsWith('http') ? rawApiUrl : `https://${rawApiUrl}`).replace(/\/$/, '')}/api`
   : '/api'
 
 const client = axios.create({

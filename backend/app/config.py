@@ -43,6 +43,9 @@ class Config:
     KEYS_FOLDER: str = os.path.join(
         os.path.dirname(os.path.dirname(__file__)), "keys"
     )
+    PKI_DIR = os.environ.get("PKI_DIR", os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "pki"
+    ))
     MAX_CONTENT_LENGTH: int = 50 * 1024 * 1024  # 50 MB
 
     # TOTP / MFA

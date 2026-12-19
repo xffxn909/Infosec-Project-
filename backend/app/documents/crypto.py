@@ -85,7 +85,7 @@ def is_certificate_revoked(pem_bytes: bytes, crl_dir: str) -> bool:
         raise ValueError("Certificate revocation status cannot be checked: CRL directory is unavailable.")
 
     cert = x509.load_pem_x509_certificate(pem_bytes, backend=default_backend())
-    pki_dir = os.path.dirname(crl_dir)
+    pki_dir = os.path.dirname(os.path.normpath(crl_dir))
     issuer_certs = []
     for ca_dir, name in (
         (os.path.join(pki_dir, "intermediate-ca"), "intermediate_ca_cert.pem"),
@@ -127,11 +127,11 @@ def is_certificate_revoked(pem_bytes: bytes, crl_dir: str) -> bool:
                 crl.signature_hash_algorithm,
             )
             now = datetime.now(timezone.utc)
-            last_update = crl.last_update.replace(tzinfo=timezone.utc)
-            next_update = crl.next_update
+            last_update = crl.last_update_utc
+            next_update = crl.next_update_utc
             if next_update is None:
                 raise ValueError("CRL has no nextUpdate and cannot be trusted as current.")
-            if last_update > now or next_update.replace(tzinfo=timezone.utc) < now:
+            if last_update > now or next_update <= now:
                 raise ValueError("CRL is not current.")
             matching_crls.append(crl)
 

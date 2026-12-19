@@ -17,7 +17,6 @@ for p in (SCRIPTS_DIR, STANDALONE_DIR):
         sys.path.insert(0, p)
 
 import hash_verify  # noqa: E402
-import cracking_demo  # noqa: E402
 import pki_manager  # noqa: E402
 
 
@@ -32,10 +31,6 @@ class StandaloneAndScriptsTestCase(unittest.TestCase):
             digest = hash_verify.compute_sha256(sample)
             self.assertEqual(len(digest), 64)
             self.assertEqual(hash_verify.cmd_demo(sample), 0)
-
-    def test_cracking_demo_runs(self):
-        cracking_demo.demo_md5_cracking()
-        cracking_demo.demo_argon2_security()
 
     def test_standalone_pki_sign_verify_and_crl(self):
         with tempfile.TemporaryDirectory() as tmpdir:

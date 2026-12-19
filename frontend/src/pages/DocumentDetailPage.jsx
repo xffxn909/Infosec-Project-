@@ -30,6 +30,10 @@ const statusColors = {
 
 export default function DocumentDetailPage() {
   const { id } = useParams()
+  return <DocumentDetail key={id} id={id} />
+}
+
+function DocumentDetail({ id }) {
   const navigate = useNavigate()
   const { user, role } = useAuth()
   const queryClient = useQueryClient()
@@ -43,6 +47,7 @@ export default function DocumentDetailPage() {
   const doc = data?.document || data
 
   const signMutation = useMutation({
+    onMutate: () => setVerifyResult(null),
     mutationFn: () => signDocument(id),
     onSuccess: () => {
       toast.success('Document signed successfully!')
@@ -55,14 +60,15 @@ export default function DocumentDetailPage() {
   })
 
   const verifyMutation = useMutation({
+    onMutate: () => setVerifyResult(null),
     mutationFn: () => verifyDocument(id),
     onSuccess: (res) => {
       const result = res.data?.verification || res.data
       setVerifyResult(result)
       queryClient.invalidateQueries({ queryKey: ['document', id] })
       queryClient.invalidateQueries({ queryKey: ['documents'] })
-      if (result.overall_valid ?? result.valid ?? result.integrity_ok) {
-        toast.success('Document integrity & signatures verified!')
+      if (result.overall_valid) {
+        toast.success(result.signatures.length ? 'Document and signatures verified' : 'Hash matched. No signatures yet.')
       } else {
         toast.error('Verification failed — document or signature may be invalid!')
       }
@@ -181,7 +187,7 @@ export default function DocumentDetailPage() {
             {!userHasSigned && (
               <button
                 onClick={() => signMutation.mutate()}
-                disabled={signMutation.isPending}
+                disabled={signMutation.isPending || verifyMutation.isPending}
                 className="flex items-center gap-2 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white rounded-lg text-sm font-medium transition-colors"
               >
                 {signMutation.isPending ? (
@@ -195,7 +201,7 @@ export default function DocumentDetailPage() {
 
             <button
               onClick={() => verifyMutation.mutate()}
-              disabled={verifyMutation.isPending}
+              disabled={signMutation.isPending || verifyMutation.isPending}
               className="flex items-center gap-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-green-300 text-white rounded-lg text-sm font-medium transition-colors"
             >
               {verifyMutation.isPending ? (
@@ -232,7 +238,7 @@ export default function DocumentDetailPage() {
 
       {/* Verify Result */}
       {verifyResult && (() => {
-        const isOk = Boolean(verifyResult.overall_valid ?? verifyResult.valid ?? verifyResult.integrity_ok)
+        const isOk = verifyResult.overall_valid === true
         return (
           <div
             className={`rounded-xl border p-5 flex items-start gap-3 ${
@@ -247,7 +253,7 @@ export default function DocumentDetailPage() {
             <div className="space-y-1">
               <p className="font-medium text-sm">
                 {isOk
-                  ? 'Integrity Verified — SHA-256 hash and digital signatures are valid.'
+                  ? (verifyResult.signatures.length ? 'File and signatures verified.' : 'File hash matches. This document is unsigned.')
                   : verifyResult.hash_valid === false
                     ? 'Integrity Failed — document hash does not match!'
                     : 'Verification Failed — one or more signatures are invalid!'}
@@ -274,7 +280,9 @@ export default function DocumentDetailPage() {
           <div className="space-y-3">
             {doc.signatures.map((sig, i) => (
               <div key={sig.id || i} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
-                <CheckCircle size={18} className="text-green-500 flex-shrink-0" />
+                {sig.is_valid === false
+                  ? <XCircle size={18} className="text-red-500 flex-shrink-0" />
+                  : <CheckCircle size={18} className="text-green-500 flex-shrink-0" />}
                 <div>
                   <p className="text-sm font-medium text-gray-700">
                     {sig.signer?.full_name || sig.signer_name || `Signer #${i + 1}`}

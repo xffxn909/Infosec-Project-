@@ -77,12 +77,12 @@ export default function ProfilePage() {
         </div>
 
         <div>
-          <Link
+          {!user?.mfa_enabled && <Link
             to="/mfa-setup"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition"
           >
-            {user?.mfa_enabled ? 'Reconfigure MFA' : 'Setup Two-Factor Auth'}
-          </Link>
+            Set up two-factor authentication
+          </Link>}
         </div>
       </div>
     </div>

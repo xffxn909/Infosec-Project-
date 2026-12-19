@@ -125,6 +125,9 @@ class EnterpriseBackendTestCase(unittest.TestCase):
         self.assertEqual(verify_resp.status_code, 200)
         self.assertTrue(verify_resp.get_json()["user"]["mfa_enabled"])
 
+        setup_again = self.client.post("/api/auth/mfa/setup", headers=headers)
+        self.assertEqual(setup_again.status_code, 409)
+
         # Login without code must return 401 + mfa_required: True
         no_mfa_login = self.client.post(
             "/api/auth/login",
@@ -201,6 +204,11 @@ class EnterpriseBackendTestCase(unittest.TestCase):
         self.assertEqual(list_resp.status_code, 200)
         self.assertEqual(len(list_resp.get_json()["documents"]), 1)
 
+        # A hash match alone must not mark an unsigned draft as verified.
+        self.client.post(f"/api/documents/{doc_id}/verify", headers=staff_headers)
+        detail = self.client.get(f"/api/documents/{doc_id}", headers=staff_headers)
+        self.assertEqual(detail.get_json()["document"]["status"], "draft")
+
         # Staff signs document
         sign_resp = self.client.post(f"/api/documents/{doc_id}/sign", headers=staff_headers)
         self.assertEqual(sign_resp.status_code, 200)
@@ -233,6 +241,8 @@ class EnterpriseBackendTestCase(unittest.TestCase):
         self.assertFalse(tamper_verify.get_json()["verification"]["hash_valid"])
         self.assertFalse(tamper_verify.get_json()["verification"]["overall_valid"])
 
+        detail = self.client.get(f"/api/documents/{doc_id}", headers=staff_headers)
+        self.assertNotEqual(detail.get_json()["document"]["status"], "verified")
         tamper_dl = self.client.get(f"/api/documents/{doc_id}/download", headers=staff_headers)
         self.assertEqual(tamper_dl.status_code, 500)
 
@@ -256,6 +266,23 @@ class EnterpriseBackendTestCase(unittest.TestCase):
 
         del_resp = self.client.delete(f"/api/documents/{doc_id}", headers=admin_headers)
         self.assertEqual(del_resp.status_code, 200)
+
+    def test_initial_registration_is_serialized(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        ready = Barrier(2)
+
+        def register(i):
+            with self.app.test_client() as client:
+                ready.wait(timeout=5)
+                return client.post("/api/auth/register", json={
+                    "email": f"owner{i}@example.com", "password": "Bootstrap!123",
+                    "full_name": f"Owner {i}",
+                }).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(register, [1, 2])), [201, 401])
 
     def test_x509_cert_and_crl_revocation_check(self):
         """Verify X.509 cert extraction and CRL revocation detection."""
@@ -296,7 +323,38 @@ class EnterpriseBackendTestCase(unittest.TestCase):
         with open(os.path.join(crl_dir, "test.crl.pem"), "wb") as f:
             f.write(crl.public_bytes(serialization.Encoding.PEM))
 
+        with self.assertRaisesRegex(ValueError, "No valid CRL"):
+            is_certificate_revoked(cert_pem, crl_dir)
+
+        issuer = (
+            x509.CertificateBuilder()
+            .subject_name(ca_name).issuer_name(ca_name)
+            .public_key(ca_key.public_key()).serial_number(1)
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=30))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .sign(ca_key, hashes.SHA256())
+        )
+        ca_dir = os.path.join(self.tmpdir.name, "intermediate-ca")
+        os.makedirs(ca_dir)
+        with open(os.path.join(ca_dir, "intermediate_ca_cert.pem"), "wb") as f:
+            f.write(issuer.public_bytes(serialization.Encoding.PEM))
         self.assertTrue(is_certificate_revoked(cert_pem, crl_dir))
+
+        for days in (1, -1):
+            clean = (
+                x509.CertificateRevocationListBuilder().issuer_name(ca_name)
+                .last_update(now - timedelta(days=2))
+                .next_update(now + timedelta(days=days))
+                .sign(ca_key, hashes.SHA256())
+            )
+            with open(os.path.join(crl_dir, "test.crl.pem"), "wb") as f:
+                f.write(clean.public_bytes(serialization.Encoding.PEM))
+            if days > 0:
+                self.assertFalse(is_certificate_revoked(cert_pem, crl_dir))
+            else:
+                with self.assertRaisesRegex(ValueError, "not current"):
+                    is_certificate_revoked(cert_pem, crl_dir)
 
         # Also verify verify_signature accepts X.509 cert PEM
         sample_file = os.path.join(self.tmpdir.name, "sample.txt")
