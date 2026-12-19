@@ -82,7 +82,7 @@ docker compose up --build -d
 
 # 5. Access the applications:
 #    - Frontend SPA: http://localhost:3000 (or https://localhost via Nginx)
-#    - API Health:   http://localhost:5000/api/health
+#    - API Health:   https://localhost/api/health
 ```
 
 ### Option 2: Lightweight Standalone Prototype (Single Python Process)
@@ -127,6 +127,30 @@ python -m unittest discover -s backend/tests -v
 ```
 
 ---
+
+## SecureDoc workspace and browser check
+
+The React dashboard shows documents visible to the signed-in account. Select a
+status count to open the filtered register. Search by title, original filename,
+uploader or hash. Drafts remain drafts after a successful hash-only check.
+A verified document has at least one signature and passed the last verification.
+
+To test the built frontend with Flask, run these commands from the repository root
+in a Python environment with the backend dependencies installed.
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/browser_smoke.py
+```
+
+The test uses a temporary SQLite database, signing keys and upload folder on
+loopback. It covers admin setup, upload, signing, verification, document filters
+and keyboard navigation. Set `BROWSER_CHANNEL=msedge` to use an installed Edge
+browser instead of downloading Chromium. This test does not exercise the
+container network, TLS termination or PostgreSQL.
 
 ## 📂 Repository Structure
 

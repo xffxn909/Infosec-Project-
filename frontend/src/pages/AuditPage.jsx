@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getAuditLogs, exportAuditLogs } from '../api/audit.js'
@@ -5,6 +6,7 @@ import { ShieldCheck, Download, Filter, RefreshCw, Calendar, User, Activity } fr
 import toast from 'react-hot-toast'
 
 export default function AuditPage() {
+  const { role } = useAuth()
   const [page, setPage] = useState(1)
   const [actionFilter, setActionFilter] = useState('')
   const [resourceFilter, setResourceFilter] = useState('')
@@ -18,7 +20,7 @@ export default function AuditPage() {
 
   const handleExport = async () => {
     try {
-      toast.loading('Generating immutable audit log export...', { id: 'export' })
+      toast.loading('Preparing CSV…', { id: 'export' })
       const res = await exportAuditLogs({ action: actionFilter, resource_type: resourceFilter })
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }))
       const link = document.createElement('a')
@@ -43,11 +45,11 @@ export default function AuditPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <ShieldCheck className="h-7 w-7 text-blue-600" />
+            <ShieldCheck className="h-7 w-7 text-pine-600" />
             Security Audit Trail
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Immutable system activity and cryptographic signature event logs (Integrity control).
+            Review access, signing and verification events.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -58,13 +60,13 @@ export default function AuditPage() {
             <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <button
+          {role === 'admin' && <button
             onClick={handleExport}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 shadow-sm transition"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-pine-600 rounded-lg hover:bg-pine-700 shadow-sm transition"
           >
             <Download className="h-4 w-4" />
             Export CSV
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -75,12 +77,13 @@ export default function AuditPage() {
           Filters:
         </div>
         <select
+          aria-label="Filter by action"
           value={actionFilter}
           onChange={(e) => {
             setActionFilter(e.target.value)
             setPage(1)
           }}
-          className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-pine-500"
         >
           <option value="">All Actions</option>
           <option value="upload">Document Upload</option>
@@ -100,12 +103,13 @@ export default function AuditPage() {
         </select>
 
         <select
+          aria-label="Filter by resource"
           value={resourceFilter}
           onChange={(e) => {
             setResourceFilter(e.target.value)
             setPage(1)
           }}
-          className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-pine-500"
         >
           <option value="">All Resource Types</option>
           <option value="document">Documents</option>
@@ -117,7 +121,7 @@ export default function AuditPage() {
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
         {isLoading ? (
           <div className="py-16 text-center text-gray-500">
-            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-blue-600 mb-2" />
+            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-pine-600 mb-2" />
             Loading audit records...
           </div>
         ) : logs.length === 0 ? (
@@ -142,20 +146,20 @@ export default function AuditPage() {
                 {logs.map((log) => (
                   <tr key={log.id} className="hover:bg-gray-50">
                     <td className="py-3 px-4 text-gray-600 whitespace-nowrap">
-                      {new Date(log.timestamp).toLocaleString()}
+                      {new Date(log.timestamp + 'Z').toLocaleString()}
                     </td>
                     <td className="py-3 px-4 text-gray-900 font-sans font-medium whitespace-nowrap">
                       {log.user_email || 'System / Unauth'}
                     </td>
                     <td className="py-3 px-4">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-pine-100 text-pine-800">
                         {log.action}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-gray-500">
                       {log.resource_type ? `${log.resource_type}:${log.resource_id}` : '-'}
                     </td>
-                    <td className="py-3 px-4 text-gray-500">{log.ip_address || '127.0.0.1'}</td>
+                    <td className="py-3 px-4 text-gray-500">{log.ip_address || '—'}</td>
                     <td className="py-3 px-4 text-gray-600 truncate max-w-xs font-sans text-xs">
                       {typeof log.details === 'object' ? JSON.stringify(log.details) : log.details || '-'}
                     </td>

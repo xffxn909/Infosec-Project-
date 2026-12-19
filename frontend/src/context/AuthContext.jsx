@@ -10,6 +10,7 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem('token'))
   const [loading, setLoading] = useState(true)
 
+  const [unavailable, setUnavailable] = useState(false)
   const isAuthenticated = Boolean(token && user)
   const role = user?.role || null
 
@@ -24,8 +25,12 @@ export function AuthProvider({ children }) {
       .then((res) => {
         if (active) setUser(res.data.user || res.data)
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return
+        if (!error.response || error.response.status >= 500) {
+          setUnavailable(true)
+          return
+        }
         setToken(null)
         setUser(null)
         localStorage.removeItem('token')
@@ -47,6 +52,16 @@ export function AuthProvider({ children }) {
     setToken(null)
     setUser(null)
   }, [cache])
+
+  if (unavailable) {
+    return (
+      <main role="alert" className="empty">
+        We could not reach the workspace. Your session is saved.
+        <button className="primary" onClick={() => window.location.reload()}>Try again</button>
+        <button className="text-link" onClick={() => { logout(); setUnavailable(false) }}>Sign out locally</button>
+      </main>
+    )
+  }
 
   if (loading) {
     return (
