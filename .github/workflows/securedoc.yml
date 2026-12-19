@@ -48,7 +48,7 @@ jobs:
           api auth/register -H 'Content-Type: application/json' -d "$payload" | jq -e '.user.role=="admin"'
           token=$(api auth/login -H 'Content-Type: application/json' -d "$payload" | jq -er .access_token)
           auth="Authorization: Bearer $token"
-          id=$(api documents/upload -H "$auth" -F title=Test -F file=@README.md | jq -er .document.id)
+          id=$(api documents/upload -H "$auth" -F title=Test -F "file=@README.md;filename=sample.txt" | jq -er .document.id)
           api "documents/$id/sign" -X POST -H "$auth" >/dev/null
           api "documents/$id/verify" -X POST -H "$auth" | jq -e '.verification.overall_valid and .verification.signatures[0].valid'
       - if: always()
