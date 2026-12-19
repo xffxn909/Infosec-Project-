@@ -51,5 +51,16 @@ jobs:
           id=$(api documents/upload -H "$auth" -F title=Test -F "file=@README.md;filename=sample.txt" | jq -er .document.id)
           api "documents/$id/sign" -X POST -H "$auth" >/dev/null
           api "documents/$id/verify" -X POST -H "$auth" | jq -e '.verification.overall_valid and .verification.signatures[0].valid'
+      - name: Validate a PostgreSQL recovery in isolation
+        run: |
+          bash scripts/backup.sh --test-restore
+          snapshot=$(dirname backups/securedocs/*/CHECKSUMS.sha256)
+          printf 'test corruption' >> "$snapshot/database.dump"
+          if bash scripts/backup.sh --restore "${snapshot##*/}"; then
+            echo 'Restore incorrectly accepted a damaged archive'
+            exit 1
+          fi
+          docker compose exec -T db psql -U securedocs -d securedocs -Atc 'SELECT count(*) FROM documents' | grep -qx 1
+          test -z "$(docker compose exec -T db psql -U securedocs -d securedocs -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'recovery_%'")"
       - if: always()
         run: docker compose down -v

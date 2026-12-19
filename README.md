@@ -7,6 +7,8 @@
 
 ---
 
+See the [demo and recovery guide](RECOVERY.md) for a clean lab setup, presentation steps and a tested recovery procedure.
+
 ## 👥 Team Members & Contributions
 
 | Name | CMS ID | Primary Role |
@@ -26,7 +28,7 @@ The **Secure Document Management & E-Signature System** is an enterprise-grade p
 |---|---|
 | **Confidentiality** | **Argon2id** password hashing (memory-hard, resistant to GPU/ASIC attacks), **JWT** authentication, **TOTP MFA** (RFC 6238 / Google Authenticator), Role-Based Access Control (**RBAC**: Admin, Manager, Staff), and TLS 1.2/1.3 reverse proxy termination. |
 | **Integrity** | **SHA-256** cryptographic fingerprinting on upload and download, **RSA-2048 / ECDSA** digital signatures with verification reports, and an immutable, structured **AuditLog** recording every system mutation. |
-| **Availability** | Automated daily backup archives, timed restore testing demonstrating Recovery Time Objective (**RTO < 1 hour**), and Nginx rate-limiting zones (5 req/min on login, 60 req/min general API) for DoS and brute-force mitigation. |
+| **Availability** | Operator-triggered PostgreSQL and file snapshots, isolated restore testing with a one-hour target, and Nginx rate-limiting zones (5 req/min on login, 60 req/min general API) for DoS and brute-force mitigation. |
 
 ---
 
@@ -73,12 +75,15 @@ cd Infosec-Project-
 
 # 2. Copy environment file template
 cp .env.example .env
+# Replace placeholder credentials before startup. See RECOVERY.md.
 
 # 3. Setup PKI certificates (generates Root CA, Intermediate CA, Server Certs)
 bash pki/setup_ca.sh
 
 # 4. Start all containers
-docker compose up --build -d
+docker compose build
+docker compose run --rm --no-deps --user root backend chown appuser:appuser uploads keys
+docker compose up -d --wait
 
 # 5. Access the applications:
 #    - Frontend SPA: http://localhost:3000 (or https://localhost via Nginx)
@@ -195,7 +200,7 @@ Infosec-Project-/
 │   └── crl/                        # Certificate Revocation Lists
 │
 ├── scripts/                        # Demonstration & testing scripts
-│   ├── backup.sh                   # Daily backup & restore SLA verification
+│   ├── backup.sh                   # Compose backup and isolated recovery drill
 │   ├── cracking_demo.py            # MD5 vs Argon2 cracking benchmark
 │   └── hash_verify.py              # SHA-256 fingerprinting & tamper detection
 │
