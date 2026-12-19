@@ -27,11 +27,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             toastOptions={{
               duration: 4000,
               style: {
-                background: '#1e2a3a',
+                background: '#143c32',
                 color: '#fff',
               },
               success: {
-                iconTheme: { primary: '#3b82f6', secondary: '#fff' },
+                iconTheme: { primary: '#23634f', secondary: '#fff' },
               },
             }}
           />

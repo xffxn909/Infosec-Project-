@@ -103,6 +103,24 @@ class EnterpriseBackendTestCase(unittest.TestCase):
         self.assertEqual(staff_reg.status_code, 201)
         self.assertEqual(staff_reg.get_json()["user"]["role"], "staff")
 
+    def test_deactivation_blocks_existing_session_and_admin_keeps_access(self):
+        admin, login = self._register_and_login("admin@example.test", "Admin", "AdminTest!123")
+        token = login.get_json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        own_id = admin.get_json()["user"]["id"]
+        for update in ({"role": "staff"}, {"is_active": False}):
+            response = self.client.put(f"/api/admin/users/{own_id}", json=update, headers=headers)
+            self.assertEqual(response.status_code, 400)
+
+        staff, login = self._register_and_login(
+            "staff@example.test", "Staff", "StaffTest!123", admin_token=token
+        )
+        staff_id = staff.get_json()["user"]["id"]
+        session = {"Authorization": "Bearer " + login.get_json()["access_token"]}
+        self.assertEqual(self.client.get("/api/documents/", headers=session).status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/admin/users/{staff_id}", headers=headers).status_code, 200)
+        self.assertEqual(self.client.get("/api/documents/", headers=session).status_code, 401)
+
     def test_mfa_setup_verify_and_login_enforcement(self):
         _, login_resp = self._register_and_login(
             "mfa@example.com", "MFA User", "MfaPass!123"

@@ -9,7 +9,7 @@ export default function ProfilePage() {
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
         <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <User className="h-7 w-7 text-blue-600" />
+          <User className="h-7 w-7 text-pine-600" />
           User Profile & Security Settings
         </h1>
         <p className="text-sm text-gray-500 mt-1">
@@ -29,7 +29,7 @@ export default function ProfilePage() {
             </div>
             <div>
               <span className="text-xs text-gray-500">Role-Based Access (RBAC)</span>
-              <p className="text-sm font-semibold text-blue-700 uppercase mt-0.5">{user?.role || 'staff'}</p>
+              <p className="text-sm font-semibold text-pine-700 uppercase mt-0.5">{user?.role || 'staff'}</p>
             </div>
           </div>
 
@@ -57,7 +57,7 @@ export default function ProfilePage() {
       <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <Shield className="h-5 w-5 text-blue-600" />
+            <Shield className="h-5 w-5 text-pine-600" />
             Multi-Factor Authentication (TOTP / Google Authenticator)
           </h2>
           <p className="text-sm text-gray-500">
@@ -79,7 +79,7 @@ export default function ProfilePage() {
         <div>
           {!user?.mfa_enabled && <Link
             to="/mfa-setup"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-pine-600 hover:bg-pine-700 shadow-sm transition"
           >
             Set up two-factor authentication
           </Link>}

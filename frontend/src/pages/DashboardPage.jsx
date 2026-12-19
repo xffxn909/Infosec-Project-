@@ -1,136 +1,64 @@
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { FileText, CheckCircle, Clock, Activity } from 'lucide-react'
-import { getStats } from '../api/admin'
-import { getAuditLogs } from '../api/audit'
-import { listDocuments } from '../api/documents'
-import { useAuth } from '../context/AuthContext.jsx'
+import { ArrowRight, Files, Clock3 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
-
-function StatCard({ icon: Icon, label, value, color }) {
-  return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex items-center gap-4">
-      <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}>
-        <Icon size={22} className="text-white" />
-      </div>
-      <div>
-        <p className="text-sm text-gray-500">{label}</p>
-        <p className="text-2xl font-bold text-gray-800">{value ?? '—'}</p>
-      </div>
-    </div>
-  )
-}
+import { getAuditLogs } from '../api/audit'
+import { useAuth } from '../context/AuthContext'
+import { Register, states, UploadLink, LoadState, useDocuments } from '../components/Register'
 
 export default function DashboardPage() {
   const { role } = useAuth()
-  const isPrivileged = role === 'admin' || role === 'manager'
-
-  const { data: statsData } = useQuery({
-    queryKey: ['stats'],
-    queryFn: () => getStats().then((r) => r.data),
-    enabled: isPrivileged,
+  const privileged = role === 'admin' || role === 'manager'
+  const docs = useDocuments()
+  const activity = useQuery({
+    queryKey: ['audit-logs', 'recent'],
+    queryFn: async () => (await getAuditLogs({ per_page: 5 })).data.logs,
+    enabled: privileged,
   })
-
-  const { data: docsData } = useQuery({
-    queryKey: ['documents'],
-    queryFn: () => listDocuments().then((r) => r.data),
-    enabled: !isPrivileged,
-  })
-
-  const { data: auditData } = useQuery({
-    queryKey: ['recentAudit'],
-    queryFn: () => getAuditLogs({ per_page: 5 }).then((r) => r.data),
-    enabled: isPrivileged,
-  })
-
-  const stats = statsData || {}
-  const staffDocs = docsData?.documents || []
-  const totalDocs = isPrivileged
-    ? (stats.documents?.total ?? stats.total_documents)
-    : staffDocs.length
-  const signedDocs = isPrivileged
-    ? ((stats.documents?.signed ?? 0) + (stats.documents?.verified ?? 0) || stats.signed_documents)
-    : staffDocs.filter((d) => d.status === 'signed' || d.status === 'verified').length
-  const draftDocs = isPrivileged
-    ? (stats.documents?.draft ?? stats.draft_documents)
-    : staffDocs.filter((d) => d.status === 'draft').length
-  const totalUsers = isPrivileged ? (stats.users?.total ?? stats.total_users) : 1
-
-  const recentLogs = auditData?.logs || stats.recent_activity || auditData?.items || []
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-gray-800">Dashboard</h2>
-        <p className="text-sm text-gray-500 mt-1">Overview of your document management activity</p>
+    <div className="space-y-7">
+      <div className="section-heading">
+        <div>
+          <p className="kicker">{privileged ? 'Organization' : 'Personal'} workspace</p>
+          <h1>Document overview</h1>
+        </div>
+        <UploadLink />
       </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          icon={FileText}
-          label="Total Documents"
-          value={totalDocs}
-          color="bg-blue-500"
-        />
-        <StatCard
-          icon={CheckCircle}
-          label="Signed / Verified"
-          value={signedDocs}
-          color="bg-green-500"
-        />
-        <StatCard
-          icon={Clock}
-          label="Pending / Draft"
-          value={draftDocs}
-          color="bg-yellow-500"
-        />
-        <StatCard
-          icon={Activity}
-          label={isPrivileged ? 'Total Users' : 'My Account'}
-          value={totalUsers}
-          color="bg-purple-500"
-        />
-      </div>
-
-      {/* Recent Audit Activity */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-        <h3 className="text-base font-semibold text-gray-700 mb-4 flex items-center gap-2">
-          <Activity size={18} className="text-blue-500" />
-          Recent Activity
-        </h3>
-        {!isPrivileged ? (
-          <p className="text-sm text-gray-400">
-            Audit logs are visible to Managers and Administrators.
-          </p>
-        ) : recentLogs.length === 0 ? (
-          <p className="text-sm text-gray-400">No recent activity.</p>
-        ) : (
-          <div className="space-y-3">
-            {recentLogs.map((log, i) => (
-              <div key={log.id || i} className="flex items-start gap-3 pb-3 border-b border-gray-50 last:border-0">
-                <div className="w-2 h-2 mt-2 rounded-full bg-blue-400 flex-shrink-0" />
-                <div className="flex-1">
-                  <p className="text-sm text-gray-700">
-                    <span className="font-medium">
-                      {log.user?.full_name || log.user_name || log.user_email || 'System'}
-                    </span>
-                    {' — '}
-                    <span className="text-gray-500">{log.action}</span>
-                    {log.resource_type && (
-                      <span className="text-gray-400"> on {log.resource_type}</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-gray-400">
-                    {log.timestamp
-                      ? formatDistanceToNow(new Date(log.timestamp), { addSuffix: true })
-                      : ''}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {docs.data ? <>
+        <div className="ledger">
+          {[['', 'All documents', Files], ...states].map(([status, label, Icon]) => (
+            <Link key={label} to={status ? '/documents?status=' + status : '/documents'}>
+              <span><Icon size={17}/>{label}</span>
+              <strong>{status ? docs.data.filter(doc => doc.status === status).length : docs.data.length}</strong>
+              <ArrowRight className="count-arrow" size={16}/>
+            </Link>
+          ))}
+        </div>
+        <div className={privileged ? 'overview-grid' : ''}>
+          <section className="paper">
+            <div className="paper-head"><h2>Recent documents</h2><Link className="text-link" to="/documents">View all →</Link></div>
+            <Register documents={docs.data.slice(0, 6)} />
+          </section>
+          {privileged && (
+            <section className="paper">
+              <div className="paper-head"><h2>Activity</h2><Link className="text-link" to="/audit">Audit log →</Link></div>
+              {activity.isError ? <button className="empty text-link" onClick={() => activity.refetch()}>Retry loading activity</button>
+                : !activity.data?.length ? <p className="empty">{activity.isPending ? 'Loading activity…' : 'No events yet.'}</p>
+                : <ol className="activity">
+                  {activity.data.map(event => (
+                    <li key={event.id}>
+                      <Clock3 size={16}/>
+                      <div><strong>{event.action.replaceAll('_', ' ')}</strong>
+                        <small>{event.user_name || event.user_email || 'System'} · {formatDistanceToNow(new Date(event.timestamp + 'Z'), { addSuffix: true })}</small>
+                      </div>
+                    </li>
+                  ))}
+                </ol>}
+            </section>
+          )}
+        </div>
+      </> : <LoadState query={docs}/>}
     </div>
   )
 }

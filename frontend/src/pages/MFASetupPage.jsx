@@ -59,7 +59,7 @@ export default function MFASetupPage() {
       <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-6">
         <div>
           <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-            <Shield className="h-6 w-6 text-blue-600" />
+            <Shield className="h-6 w-6 text-pine-600" />
             Setup Two-Factor Authentication
           </h1>
           <p className="text-xs text-gray-500 mt-1">
@@ -69,7 +69,7 @@ export default function MFASetupPage() {
 
         {isLoading ? (
           <div className="py-12 text-center text-gray-500">
-            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-blue-600 mb-2" />
+            <RefreshCw className="h-6 w-6 animate-spin mx-auto text-pine-600 mb-2" />
             Generating cryptographic MFA secret...
           </div>
         ) : (
@@ -107,14 +107,14 @@ export default function MFASetupPage() {
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                   placeholder="123456"
-                  className="w-full pl-9 pr-3 py-2 text-center font-mono text-lg tracking-widest border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  className="w-full pl-9 pr-3 py-2 text-center font-mono text-lg tracking-widest border border-gray-300 rounded-lg focus:ring-2 focus:ring-pine-500 focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={verifyMutation.isPending || code.length !== 6}
-                className="w-full py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                className="w-full py-2.5 text-sm font-semibold text-white bg-pine-600 rounded-lg hover:bg-pine-700 disabled:opacity-50 transition"
               >
                 {verifyMutation.isPending ? 'Verifying...' : 'Verify & Enable MFA'}
               </button>

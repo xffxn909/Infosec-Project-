@@ -117,6 +117,10 @@ def update_user(user_id: int):
         return jsonify({"error": "User not found."}), 404
 
     data = request.get_json(silent=True) or {}
+    if user_id == caller_id and (
+        data.get("role", "admin") != "admin" or not data.get("is_active", True)
+    ):
+        return jsonify({"error": "You cannot remove your own administrator access."}), 400
     changes = {}
 
     if "role" in data:
