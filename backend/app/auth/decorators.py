@@ -61,10 +61,11 @@ def role_required(*roles: str) -> Callable:
             except Exception as exc:
                 return jsonify({"error": str(exc)}), 401
 
+            from app import db
             from app.models import User
 
             user_id = get_jwt_identity()
-            user = User.query.get(user_id)
+            user = db.session.get(User, int(user_id)) if user_id is not None else None
 
             if user is None or not user.is_active:
                 return jsonify({"error": "User not found or inactive."}), 403

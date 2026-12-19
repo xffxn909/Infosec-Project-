@@ -119,6 +119,8 @@ class Document(db.Model):
             "original_filename": self.original_filename,
             "file_hash": self.file_hash,
             "uploader_id": self.uploader_id,
+            "uploader_name": self.uploader.full_name if self.uploader else None,
+            "uploader_email": self.uploader.email if self.uploader else None,
             "status": self.status.value,
             "is_deleted": self.is_deleted,
             "created_at": self.created_at.isoformat(),
@@ -157,6 +159,8 @@ class Signature(db.Model):
             "id": self.id,
             "document_id": self.document_id,
             "signer_id": self.signer_id,
+            "signer_name": self.signer.full_name if self.signer else None,
+            "signer_email": self.signer.email if self.signer else None,
             "signature_data": self.signature_data,
             "signed_at": self.signed_at.isoformat(),
             "is_valid": self.is_valid,
@@ -195,6 +199,8 @@ class AuditLog(db.Model):
         return {
             "id": self.id,
             "user_id": self.user_id,
+            "user_name": self.user.full_name if self.user else None,
+            "user_email": self.user.email if self.user else None,
             "action": self.action,
             "resource_type": self.resource_type,
             "resource_id": self.resource_id,
@@ -202,3 +208,13 @@ class AuditLog(db.Model):
             "details": self.details,
             "timestamp": self.timestamp.isoformat(),
         }
+
+
+class RevokedToken(db.Model):
+    """Persisted JWT blocklist entries shared across Gunicorn workers."""
+
+    __tablename__ = "revoked_tokens"
+
+    id = db.Column(db.Integer, primary_key=True)
+    jti = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    revoked_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)

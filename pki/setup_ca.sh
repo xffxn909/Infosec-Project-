@@ -8,8 +8,9 @@
 # =============================================================================
 
 set -euo pipefail
+export MSYS_NO_PATHCONV=1
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && (pwd -W 2>/dev/null || pwd))"
 PKI_DIR="$SCRIPT_DIR"
 
 ROOT_CA_PASS="pass:RootCA_Lab_Password_2024"

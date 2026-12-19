@@ -30,6 +30,10 @@ const statusColors = {
 
 export default function DocumentDetailPage() {
   const { id } = useParams()
+  return <DocumentDetail key={id} id={id} />
+}
+
+function DocumentDetail({ id }) {
   const navigate = useNavigate()
   const { user, role } = useAuth()
   const queryClient = useQueryClient()
@@ -43,6 +47,7 @@ export default function DocumentDetailPage() {
   const doc = data?.document || data
 
   const signMutation = useMutation({
+    onMutate: () => setVerifyResult(null),
     mutationFn: () => signDocument(id),
     onSuccess: () => {
       toast.success('Document signed successfully!')
@@ -50,23 +55,26 @@ export default function DocumentDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['documents'] })
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to sign document')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to sign document')
     },
   })
 
   const verifyMutation = useMutation({
+    onMutate: () => setVerifyResult(null),
     mutationFn: () => verifyDocument(id),
     onSuccess: (res) => {
-      const result = res.data
+      const result = res.data?.verification || res.data
       setVerifyResult(result)
-      if (result.valid || result.integrity_ok) {
-        toast.success('Document integrity verified!')
+      queryClient.invalidateQueries({ queryKey: ['document', id] })
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+      if (result.overall_valid) {
+        toast.success(result.signatures.length ? 'Document and signatures verified' : 'Hash matched. No signatures yet.')
       } else {
-        toast.error('Integrity check failed — document may be tampered!')
+        toast.error('Verification failed — document or signature may be invalid!')
       }
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Verification failed')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Verification failed')
     },
   })
 
@@ -77,7 +85,7 @@ export default function DocumentDetailPage() {
       navigate('/documents')
     },
     onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to delete')
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to delete')
     },
   })
 
@@ -179,7 +187,7 @@ export default function DocumentDetailPage() {
             {!userHasSigned && (
               <button
                 onClick={() => signMutation.mutate()}
-                disabled={signMutation.isPending}
+                disabled={signMutation.isPending || verifyMutation.isPending}
                 className="flex items-center gap-2 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white rounded-lg text-sm font-medium transition-colors"
               >
                 {signMutation.isPending ? (
@@ -193,7 +201,7 @@ export default function DocumentDetailPage() {
 
             <button
               onClick={() => verifyMutation.mutate()}
-              disabled={verifyMutation.isPending}
+              disabled={signMutation.isPending || verifyMutation.isPending}
               className="flex items-center gap-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-green-300 text-white rounded-lg text-sm font-medium transition-colors"
             >
               {verifyMutation.isPending ? (
@@ -229,31 +237,39 @@ export default function DocumentDetailPage() {
       </div>
 
       {/* Verify Result */}
-      {verifyResult && (
-        <div
-          className={`rounded-xl border p-5 flex items-start gap-3 ${
-            verifyResult.valid || verifyResult.integrity_ok
-              ? 'bg-green-50 border-green-200'
-              : 'bg-red-50 border-red-200'
-          }`}
-        >
-          {verifyResult.valid || verifyResult.integrity_ok ? (
-            <CheckCircle className="text-green-500 mt-0.5" size={20} />
-          ) : (
-            <XCircle className="text-red-500 mt-0.5" size={20} />
-          )}
-          <div>
-            <p className="font-medium text-sm">
-              {verifyResult.valid || verifyResult.integrity_ok
-                ? 'Integrity Verified — document has not been tampered with.'
-                : 'Integrity Failed — document hash does not match!'}
-            </p>
-            {verifyResult.message && (
-              <p className="text-xs mt-1 text-gray-600">{verifyResult.message}</p>
+      {verifyResult && (() => {
+        const isOk = verifyResult.overall_valid === true
+        return (
+          <div
+            className={`rounded-xl border p-5 flex items-start gap-3 ${
+              isOk ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'
+            }`}
+          >
+            {isOk ? (
+              <CheckCircle className="text-green-500 mt-0.5 flex-shrink-0" size={20} />
+            ) : (
+              <XCircle className="text-red-500 mt-0.5 flex-shrink-0" size={20} />
             )}
+            <div className="space-y-1">
+              <p className="font-medium text-sm">
+                {isOk
+                  ? (verifyResult.signatures.length ? 'File and signatures verified.' : 'File hash matches. This document is unsigned.')
+                  : verifyResult.hash_valid === false
+                    ? 'Integrity Failed — document hash does not match!'
+                    : 'Verification Failed — one or more signatures are invalid!'}
+              </p>
+              {verifyResult.hash_valid !== undefined && (
+                <p className="text-xs text-gray-600">
+                  SHA-256 Hash Check: {verifyResult.hash_valid ? 'Passed' : 'Failed'}
+                </p>
+              )}
+              {verifyResult.message && (
+                <p className="text-xs mt-1 text-gray-600">{verifyResult.message}</p>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Signatures */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
@@ -264,7 +280,9 @@ export default function DocumentDetailPage() {
           <div className="space-y-3">
             {doc.signatures.map((sig, i) => (
               <div key={sig.id || i} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
-                <CheckCircle size={18} className="text-green-500 flex-shrink-0" />
+                {sig.is_valid === false
+                  ? <XCircle size={18} className="text-red-500 flex-shrink-0" />
+                  : <CheckCircle size={18} className="text-green-500 flex-shrink-0" />}
                 <div>
                   <p className="text-sm font-medium text-gray-700">
                     {sig.signer?.full_name || sig.signer_name || `Signer #${i + 1}`}

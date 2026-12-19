@@ -17,13 +17,14 @@ NIST SP 800-30 provides a structured, repeatable process for identifying, estima
 | **3. Communicate** | Share findings with decision makers and stakeholders |
 | **4. Maintain** | Monitor risk factors and update the assessment periodically |
 
-Risk ratings in this assessment use a **3×3 qualitative matrix**:
+Risk ratings in this assessment use a **5×5 Likelihood × Impact matrix** ($R = L \times I$, see `risk_register.md`):
 
-| | **Low Impact** | **Medium Impact** | **High Impact** |
-|---|---|---|---|
-| **High Likelihood** | Medium | High | Critical |
-| **Medium Likelihood** | Low | Medium | High |
-| **Low Likelihood** | Low | Low | Medium |
+| Score Range | Risk Level |
+|---|---|
+| **1–4** | Low |
+| **5–9** | Medium |
+| **10–14** | High |
+| **15–25** | Critical |
 
 ---
 
@@ -32,8 +33,10 @@ Risk ratings in this assessment use a **3×3 qualitative matrix**:
 | File | Description |
 |---|---|
 | `README.md` | This document — framework overview and file guide |
-| `risk_register.md` | Complete risk register: threat sources, events, likelihood, impact, current controls, residual risk, and treatment plan |
-| `threat_model.md` | STRIDE-based threat model mapping threats to system components |
+| `asset_register.md` | CIA-valued inventory of system, data, personnel, and cryptographic assets |
+| `threat_vulnerability_matrix.md` | Threat sources, events, vulnerabilities, and affected CIA assets |
+| `risk_register.md` | Complete risk register & 5×5 heatmaps (pre- and post-control scores) |
+| `risk_treatment_plan.md` | Prioritized risk treatment strategy, controls, and cost estimates |
 | `policies/private_key_management_policy.md` | Formal policy governing RSA key generation, storage, rotation, revocation, and incident response |
 | `policies/backup_recovery_policy.md` | Formal policy governing backup schedules, retention, restore procedures, and RTO/RPO commitments |
 

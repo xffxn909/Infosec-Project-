@@ -7,7 +7,7 @@ from flask_jwt_extended import get_jwt_identity
 from app import db
 from app.admin import admin_bp
 from app.auth.decorators import role_required
-from app.models import AuditLog, Document, RoleEnum, Signature, User
+from app.models import AuditLog, Document, RoleEnum, Signature, StatusEnum, User
 from app.utils import generate_user_keys, log_action
 
 ph = PasswordHasher()
@@ -42,7 +42,7 @@ def create_user():
     Returns:
         201 with the new user's data, or an error response.
     """
-    caller_id = get_jwt_identity()
+    caller_id = int(get_jwt_identity())
     data = request.get_json(silent=True) or {}
 
     email = data.get("email", "").strip().lower()
@@ -110,8 +110,8 @@ def update_user(user_id: int):
     Returns:
         200 with the updated user data, or 404 if not found.
     """
-    caller_id = get_jwt_identity()
-    user = User.query.get(user_id)
+    caller_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
 
     if user is None:
         return jsonify({"error": "User not found."}), 404
@@ -163,12 +163,12 @@ def deactivate_user(user_id: int):
     Returns:
         200 on success, 400 if the admin tries to deactivate themselves.
     """
-    caller_id = get_jwt_identity()
+    caller_id = int(get_jwt_identity())
 
     if user_id == caller_id:
         return jsonify({"error": "You cannot deactivate your own account."}), 400
 
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if user is None:
         return jsonify({"error": "User not found."}), 404
 
@@ -201,9 +201,9 @@ def dashboard_stats():
     total_users = User.query.count()
     active_users = User.query.filter_by(is_active=True).count()
     total_documents = Document.query.filter_by(is_deleted=False).count()
-    draft_documents = Document.query.filter_by(is_deleted=False, status="draft").count()
-    signed_documents = Document.query.filter_by(is_deleted=False, status="signed").count()
-    verified_documents = Document.query.filter_by(is_deleted=False, status="verified").count()
+    draft_documents = Document.query.filter_by(is_deleted=False, status=StatusEnum.draft).count()
+    signed_documents = Document.query.filter_by(is_deleted=False, status=StatusEnum.signed).count()
+    verified_documents = Document.query.filter_by(is_deleted=False, status=StatusEnum.verified).count()
     total_signatures = Signature.query.count()
     valid_signatures = Signature.query.filter_by(is_valid=True).count()
 
