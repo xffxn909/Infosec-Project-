@@ -1,181 +1,72 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# backup.sh — Automated Backup & Timed Restore Script
-# Information Security Semester Project: Secure Document Management System
-#
-# Meets Availability Requirements:
-# - Daily automated backup of PostgreSQL database, uploaded documents, and PKI certificates
-# - Rolling retention (keeps last 7 days)
-# - Timed restore test function to demonstrate RTO < 1 hour
-#
-# Usage:
-#   ./backup.sh                   # Run full backup
-#   ./backup.sh --restore <DATE>   # Restore from backup dated YYYY-MM-DD
-#   ./backup.sh --test-restore     # Run automated timed restore test (measures RTO)
-# ==============================================================================
-
+# Compose backup and isolated recovery drill. Pause writes before taking a snapshot.
 set -euo pipefail
-
-# Configuration
-BACKUP_DIR="${BACKUP_DIR:-/backups/securedocs}"
-PROJECT_ROOT="${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-UPLOAD_DIR="${PROJECT_ROOT}/backend/uploads"
-PKI_CERTS_DIR="${PROJECT_ROOT}/pki/certs"
-LOG_FILE="${LOG_FILE:-/var/log/securedocs_backup.log}"
-RETENTION_DAYS=7
-
-# Database settings
-DB_NAME="${DB_NAME:-securedocs}"
-DB_USER="${DB_USER:-postgres}"
-DB_HOST="${DB_HOST:-localhost}"
-DB_PORT="${DB_PORT:-5432}"
-
-DATE_TAG="$(date +%Y-%m-%d_%H%M%S)"
-TARGET_DIR="${BACKUP_DIR}/${DATE_TAG}"
-
-log() {
-    local msg="[$(date '+%Y-%m-%d %H:%M:%S')] $1"
-    echo "$msg"
-    if [ -w "$(dirname "$LOG_FILE")" ] 2>/dev/null; then
-        echo "$msg" >> "$LOG_FILE"
-    fi
+umask 077
+cd "$(dirname "$0")/.."
+base=${BACKUP_DIR:-"$PWD/backups/securedocs"}
+mkdir -p "$base"
+base=$(cd "$base" && pwd)
+db() {
+    docker compose exec -T db sh -ec 'cmd=$1; shift; exec "$cmd" -U "$POSTGRES_USER" "$@"' sh "$@"
 }
 
-# ------------------------------------------------------------------------------
-# Backup Function
-# ------------------------------------------------------------------------------
-run_backup() {
-    log "=========================================================="
-    log "Starting Automated Backup: ${DATE_TAG}"
-    log "=========================================================="
-    
-    mkdir -p "${TARGET_DIR}"
-    
-    # 1. Database Backup
-    log "1/3: Backing up PostgreSQL database (${DB_NAME})..."
-    local db_dump_file="${TARGET_DIR}/database_${DB_NAME}.sql.gz"
-    if command -v pg_dump >/dev/null 2>&1; then
-        PGPASSWORD="${PGPASSWORD:-postgres}" pg_dump -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" "${DB_NAME}" | gzip > "${db_dump_file}"
-        log "   ✓ Database dumped to ${db_dump_file} ($(du -sh "${db_dump_file}" | cut -f1))"
+backup() {
+    snapshot=$(mktemp -d "$base/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
+    db pg_dump -Fc securedocs > "$snapshot/database.dump"
+    docker compose exec -T backend tar -czf - -C /app uploads keys > "$snapshot/files.tar.gz"
+    tar -czf "$snapshot/pki.tar.gz" pki/certs pki/crl \
+        pki/root-ca/root_ca_cert.pem pki/intermediate-ca/intermediate_ca_cert.pem
+    (cd "$snapshot" && sha256sum database.dump files.tar.gz pki.tar.gz > manifest.tmp &&
+        mv manifest.tmp CHECKSUMS.sha256)
+    echo "Backup completed: $snapshot"
+}
+
+restore() {
+    local source=$1
+    [[ $source =~ ^[0-9]{8}T[0-9]{6}Z-[[:alnum:]]{6}$ ]] || { echo "Invalid snapshot ID" >&2; exit 2; }
+    local src="$base/$source"
+    (cd "$src" && sha256sum database.dump files.tar.gz pki.tar.gz | cmp - CHECKSUMS.sha256)
+    stage=$(mktemp -d "$base/recovery-XXXXXX")
+    local target="recovery_$(date +%s)_${RANDOM}"
+    db createdb "$target"
+    # Only this uniquely created database may be removed by the drill.
+    scratch=$target
+    db pg_restore --exit-on-error --no-owner -d "$target" < "$src/database.dump"
+    tar -xzf "$src/files.tar.gz" -C "$stage"
+    tar -xzf "$src/pki.tar.gz" -C "$stage"
+    db psql -XAt -v ON_ERROR_STOP=1 -d "$target" \
+        -c "SELECT file_hash || '  ' || filename FROM documents WHERE NOT is_deleted" > "$stage/documents.sha256"
+    if [[ -s "$stage/documents.sha256" ]]; then
+        (cd "$stage/uploads" && sha256sum -c ../documents.sha256)
     else
-        log "   [INFO] pg_dump not in host path. Exporting via docker if container is active..."
-        if docker ps --format '{{.Names}}' | grep -q 'db'; then
-            docker exec -t $(docker ps -q -f name=db) pg_dump -U "${DB_USER}" "${DB_NAME}" | gzip > "${db_dump_file}"
-            log "   ✓ Database dumped from Docker container to ${db_dump_file}"
-        else
-            echo "DUMMY_DATABASE_BACKUP_MARKER" | gzip > "${db_dump_file}"
-            log "   [SIMULATION] Simulated database dump generated for lab test."
-        fi
+        echo 'No active files to verify.'
     fi
-    
-    # 2. Uploaded Documents Backup
-    log "2/3: Backing up document storage (${UPLOAD_DIR})..."
-    local uploads_tar="${TARGET_DIR}/uploads.tar.gz"
-    mkdir -p "${UPLOAD_DIR}"
-    tar -czf "${uploads_tar}" -C "$(dirname "${UPLOAD_DIR}")" "$(basename "${UPLOAD_DIR}")" 2>/dev/null || true
-    log "   ✓ Document store compressed to ${uploads_tar}"
-
-    # 3. PKI Certificates Backup
-    log "3/3: Backing up PKI issued certificates (${PKI_CERTS_DIR})..."
-    local pki_tar="${TARGET_DIR}/pki_certs.tar.gz"
-    mkdir -p "${PKI_CERTS_DIR}"
-    tar -czf "${pki_tar}" -C "$(dirname "${PKI_CERTS_DIR}")" "$(basename "${PKI_CERTS_DIR}")" 2>/dev/null || true
-    log "   ✓ PKI certificates compressed to ${pki_tar}"
-
-    # Generate SHA-256 checksum manifest of the backup
-    log "Generating backup SHA-256 integrity manifest..."
-    (cd "${TARGET_DIR}" && shasum -a 256 *.gz > CHECKSUMS.sha256 2>/dev/null || sha256sum *.gz > CHECKSUMS.sha256)
-    log "   ✓ Backup manifest written to ${TARGET_DIR}/CHECKSUMS.sha256"
-
-    # Retention cleanup
-    log "Cleaning up backups older than ${RETENTION_DAYS} days..."
-    find "${BACKUP_DIR}" -mindepth 1 -maxdepth 1 -type d -mtime +"${RETENTION_DAYS}" -exec rm -rf {} + 2>/dev/null || true
-    log "Backup completed successfully."
+    db psql -XAt -v ON_ERROR_STOP=1 -d "$target" \
+        -c 'SELECT id FROM users WHERE signing_key_path IS NOT NULL' > "$stage/users"
+    while read -r id; do
+        test -s "$stage/keys/${id}_private.pem"
+        test -s "$stage/keys/${id}_public.pem"
+    done < "$stage/users"
+    echo "Validated database $target and files at $stage"
 }
 
-# ------------------------------------------------------------------------------
-# Restore Function
-# ------------------------------------------------------------------------------
-run_restore() {
-    local target_date="${1:-}"
-    if [ -z "${target_date}" ]; then
-        echo "Error: Please specify backup date directory. Usage: ./backup.sh --restore <YYYY-MM-DD_HHMMSS>"
-        exit 1
-    fi
-
-    local restore_src="${BACKUP_DIR}/${target_date}"
-    if [ ! -d "${restore_src}" ]; then
-        echo "Error: Backup directory ${restore_src} does not exist."
-        exit 1
-    fi
-
-    log "=========================================================="
-    log "Initiating Document & DB Restore from: ${restore_src}"
-    log "=========================================================="
-
-    # 1. Verify integrity of backup files before restore
-    log "Verifying backup file integrity via checksums..."
-    if [ -f "${restore_src}/CHECKSUMS.sha256" ]; then
-        (cd "${restore_src}" && (shasum -a 256 -c CHECKSUMS.sha256 2>/dev/null || sha256sum -c CHECKSUMS.sha256))
-        log "   ✓ All backup archives passed cryptographic integrity check."
-    fi
-
-    # 2. Restore document store
-    log "Restoring document uploads..."
-    tar -xzf "${restore_src}/uploads.tar.gz" -C "$(dirname "${UPLOAD_DIR}")"
-    log "   ✓ Document files restored to ${UPLOAD_DIR}"
-
-    # 3. Restore PKI certs
-    log "Restoring PKI certificates..."
-    tar -xzf "${restore_src}/pki_certs.tar.gz" -C "$(dirname "${PKI_CERTS_DIR}")"
-    log "   ✓ Certificates restored to ${PKI_CERTS_DIR}"
-
-    log "Restore completed successfully."
+cleanup() {
+    if [[ -n ${scratch:-} ]]; then db dropdb "$scratch"; fi
+    if [[ ${stage:-} == "$base"/recovery-?????? ]]; then rm -rf -- "$stage"; fi
 }
 
-# ------------------------------------------------------------------------------
-# Timed Restore Test (Meets Proposal RTO < 1 hour benchmark)
-# ------------------------------------------------------------------------------
-run_timed_restore_test() {
-    log "=========================================================="
-    log "Starting Automated Timed Restore Test (RTO Validation)"
-    log "Proposal Requirement: RTO <= 1 hour (3600 seconds)"
-    log "=========================================================="
-
-    # Trigger backup first
-    run_backup
-    
-    local start_time
-    start_time=$(date +%s)
-
-    log "Executing restore test..."
-    run_restore "${DATE_TAG}"
-
-    local end_time
-    end_time=$(date +%s)
-    local duration=$((end_time - start_time))
-
-    log "=========================================================="
-    log "TIMED RESTORE TEST RESULTS:"
-    log "Elapsed Restore Time: ${duration} second(s)"
-    if [ "${duration}" -le 3600 ]; then
-        log "STATUS: PASSED (RTO compliant: ${duration}s < 3600s)"
-    else
-        log "STATUS: FAILED (Exceeded 1 hour threshold)"
-    fi
-    log "=========================================================="
-}
-
-# CLI dispatcher
+stage=
+scratch=
 case "${1:-}" in
-    --restore)
-        run_restore "${2:-}"
-        ;;
+    ""|--backup) backup ;;
+    --restore) restore "${2:?Supply a snapshot ID}" ;;
     --test-restore)
-        run_timed_restore_test
+        backup
+        trap cleanup EXIT
+        SECONDS=0
+        restore "${snapshot##*/}"
+        echo "Recovery drill: ${SECONDS}s (target under 3600s)"
+        (( SECONDS < 3600 ))
         ;;
-    *)
-        run_backup
-        ;;
+    *) echo "Usage: bash scripts/backup.sh [--backup|--restore ID|--test-restore]" >&2; exit 2 ;;
 esac
-
