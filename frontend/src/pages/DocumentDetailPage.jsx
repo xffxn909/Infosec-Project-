@@ -25,7 +25,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 const statusColors = {
   draft: 'bg-yellow-100 text-yellow-700',
   signed: 'bg-green-100 text-green-700',
-  verified: 'bg-blue-100 text-blue-700',
+  verified: 'bg-pine-100 text-pine-700',
 }
 
 export default function DocumentDetailPage() {
@@ -53,6 +53,7 @@ function DocumentDetail({ id }) {
       toast.success('Document signed successfully!')
       queryClient.invalidateQueries({ queryKey: ['document', id] })
       queryClient.invalidateQueries({ queryKey: ['documents'] })
+      queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
     },
     onError: (err) => {
       toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to sign document')
@@ -67,6 +68,7 @@ function DocumentDetail({ id }) {
       setVerifyResult(result)
       queryClient.invalidateQueries({ queryKey: ['document', id] })
       queryClient.invalidateQueries({ queryKey: ['documents'] })
+      queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
       if (result.overall_valid) {
         toast.success(result.signatures.length ? 'Document and signatures verified' : 'Hash matched. No signatures yet.')
       } else {
@@ -81,6 +83,8 @@ function DocumentDetail({ id }) {
   const deleteMutation = useMutation({
     mutationFn: () => deleteDocument(id),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+      queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
       toast.success('Document deleted')
       navigate('/documents')
     },
@@ -110,7 +114,7 @@ function DocumentDetail({ id }) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500" />
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-pine-500" />
       </div>
     )
   }
@@ -124,7 +128,7 @@ function DocumentDetail({ id }) {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl mx-auto">
       {/* Back button */}
       <button
         onClick={() => navigate('/documents')}
@@ -136,8 +140,8 @@ function DocumentDetail({ id }) {
       {/* Header card */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
         <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <div className="flex items-center gap-3 mb-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3 mb-2">
               <h2 className="text-xl font-bold text-gray-800">{doc.title}</h2>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${
@@ -164,7 +168,7 @@ function DocumentDetail({ id }) {
               <div>
                 <dt className="text-gray-400">Upload Date</dt>
                 <dd className="text-gray-700">
-                  {doc.created_at ? format(new Date(doc.created_at), 'PPpp') : '—'}
+                  {doc.created_at ? format(new Date(doc.created_at + 'Z'), 'PPpp') : '—'}
                 </dd>
               </div>
               <div>
@@ -188,7 +192,7 @@ function DocumentDetail({ id }) {
               <button
                 onClick={() => signMutation.mutate()}
                 disabled={signMutation.isPending || verifyMutation.isPending}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white rounded-lg text-sm font-medium transition-colors"
+                className="flex items-center gap-2 px-4 py-2 bg-pine-500 hover:bg-pine-600 disabled:bg-pine-300 text-white rounded-lg text-sm font-medium transition-colors"
               >
                 {signMutation.isPending ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -288,7 +292,7 @@ function DocumentDetail({ id }) {
                     {sig.signer?.full_name || sig.signer_name || `Signer #${i + 1}`}
                   </p>
                   <p className="text-xs text-gray-400">
-                    {sig.signed_at ? format(new Date(sig.signed_at), 'PPpp') : ''}
+                    {sig.signed_at ? format(new Date(sig.signed_at + 'Z'), 'PPpp') : ''}
                     {sig.is_valid === false && (
                       <span className="ml-2 text-red-500">Invalid signature</span>
                     )}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import { Lock, Eye, EyeOff, ShieldCheck, UserPlus } from 'lucide-react'
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { login as apiLogin, register as apiRegister, getSetupStatus } from '../api/auth'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -84,44 +84,39 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <div className="w-full max-w-md">
-        {/* Card */}
-        <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-          {/* Header */}
-          <div className="px-8 py-8" style={{ backgroundColor: '#1e2a3a' }}>
-            <div className="flex items-center gap-3 mb-2">
-              <Lock className="text-blue-400" size={28} />
-              <span className="text-white font-bold text-2xl">SecureDoc</span>
-            </div>
-            <p className="text-gray-400 text-sm">
-              Document Management &amp; E-Signature System
-            </p>
-          </div>
-
-          <div className="px-8 py-8">
+    <main className="entry">
+      <section className="entry-cover">
+        <div className="brand"><img src="/mark.svg" width="36" height="36" alt=""/>SecureDoc</div>
+        <svg className="seal" viewBox="-205 -205 410 410" aria-hidden="true">
+          {Array.from({ length: 72 }, (_, i) => (
+            <ellipse key={i} transform={`rotate(${i * 5})`} cx="0" cy="60" rx="68" ry="123" />
+          ))}
+          <circle r="194" strokeDasharray="1 6" strokeWidth="4" />
+          <circle r="91" className="seal-core" />
+          <circle r="80" />
+          <path d="M-49 2l32 32 65-70" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <div className="cover-title">Document management<br/> &amp; digital signatures</div>
+      </section>
+      <section className="entry-form">
+        <div>
+          <p className="kicker">SecureDoc / {mfaRequired ? 'Verification' : registerMode ? 'First use' : 'Workspace access'}</p>
             {!mfaRequired ? (
               <>
-                <h2 className="text-xl font-semibold text-gray-800 mb-6 flex items-center gap-2">
-                  {registerMode ? (
-                    <>
-                      <UserPlus className="text-blue-500" size={20} />
-                      Initialize Admin Account
-                    </>
-                  ) : (
-                    'Sign in to your account'
-                  )}
-                </h2>
+                <h1 className="text-xl font-semibold text-gray-800 mb-6 flex items-center gap-2">
+                  {registerMode ? 'Create your workspace' : 'Welcome back'}
+                </h1>
+                <p className="intro">{registerMode ? 'Create the first administrator account to get started.' : 'Sign in to review, sign and verify your documents.'}</p>
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                   {registerMode && (
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                      <label htmlFor="full_name" className="block text-sm font-medium text-gray-700 mb-1">
                         Full Name
                       </label>
                       <input
                         type="text"
-                        {...register('full_name', { required: 'Full name is required' })}
-                        className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                        id="full_name" {...register('full_name', { required: 'Full name is required' })}
+                        className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-pine-500 text-sm"
                         placeholder="System Administrator"
                       />
                       {errors.full_name && (
@@ -131,13 +126,13 @@ export default function LoginPage() {
                   )}
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
                       Email address
                     </label>
                     <input
                       type="email"
-                      {...register('email', { required: 'Email is required' })}
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                      id="email" {...register('email', { required: 'Email is required' })}
+                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-pine-500 text-sm"
                       placeholder="you@example.com"
                     />
                     {errors.email && (
@@ -146,16 +141,17 @@ export default function LoginPage() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                    <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
                     <div className="relative">
                       <input
                         type={showPassword ? 'text' : 'password'}
-                        {...register('password', { required: 'Password is required' })}
-                        className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm pr-10"
+                        autoComplete={registerMode ? "new-password" : "current-password"} id="password" {...register('password', { required: 'Password is required' })}
+                        className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-pine-500 text-sm pr-10"
                         placeholder="••••••••"
                       />
                       <button
                         type="button"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                       >
@@ -170,7 +166,7 @@ export default function LoginPage() {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-2.5 px-4 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white font-medium rounded-lg transition-colors text-sm"
+                    className="w-full py-2.5 px-4 bg-pine-500 hover:bg-pine-600 disabled:bg-pine-300 text-white font-medium rounded-lg transition-colors text-sm"
                   >
                     {loading
                       ? registerMode
@@ -188,7 +184,7 @@ export default function LoginPage() {
                         setRegisterMode(!registerMode)
                         reset()
                       }}
-                      className="w-full text-xs text-blue-600 hover:text-blue-700 text-center"
+                      className="w-full text-xs text-pine-600 hover:text-pine-700 text-center"
                     >
                       {registerMode
                         ? 'Already initialized? Sign in instead'
@@ -200,8 +196,8 @@ export default function LoginPage() {
             ) : (
               <>
                 <div className="flex items-center gap-2 mb-6">
-                  <ShieldCheck className="text-blue-500" size={22} />
-                  <h2 className="text-xl font-semibold text-gray-800">Two-Factor Authentication</h2>
+                  <ShieldCheck className="text-pine-500" size={22} />
+                  <h1 className="text-xl font-semibold text-gray-800">Two-Factor Authentication</h1>
                 </div>
                 <p className="text-sm text-gray-600 mb-5">
                   Enter the 6-digit code from your authenticator app.
@@ -211,15 +207,15 @@ export default function LoginPage() {
                     type="text"
                     value={mfaCode}
                     onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center tracking-widest text-lg"
-                    placeholder="000000"
+                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-pine-500 text-sm text-center tracking-widest text-lg"
+                    aria-label="Authenticator code" autoComplete="one-time-code" inputMode="numeric" placeholder="000000"
                     maxLength={6}
                     autoFocus
                   />
                   <button
                     type="submit"
                     disabled={loading || mfaCode.length !== 6}
-                    className="w-full py-2.5 px-4 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white font-medium rounded-lg transition-colors text-sm"
+                    className="w-full py-2.5 px-4 bg-pine-500 hover:bg-pine-600 disabled:bg-pine-300 text-white font-medium rounded-lg transition-colors text-sm"
                   >
                     {loading ? 'Verifying…' : 'Verify'}
                   </button>
@@ -234,12 +230,7 @@ export default function LoginPage() {
               </>
             )}
           </div>
-        </div>
-
-        <p className="text-center text-gray-500 text-xs mt-4">
-          InfoSec Project — Secure Document System
-        </p>
-      </div>
-    </div>
+      </section>
+    </main>
   )
 }
