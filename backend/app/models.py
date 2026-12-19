@@ -210,6 +210,12 @@ class AuditLog(db.Model):
         }
 
 
+class SessionGeneration(db.Model):
+    """Rotate the session identifier when account access changes."""
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+    value = db.Column(db.String(32), nullable=False)
+
+
 class RevokedToken(db.Model):
     """Persisted JWT blocklist entries shared across Gunicorn workers."""
 

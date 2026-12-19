@@ -121,6 +121,16 @@ class EnterpriseBackendTestCase(unittest.TestCase):
         self.assertEqual(self.client.delete(f"/api/admin/users/{staff_id}", headers=headers).status_code, 200)
         self.assertEqual(self.client.get("/api/documents/", headers=session).status_code, 401)
 
+        response = self.client.put(f"/api/admin/users/{staff_id}", headers=headers,
+                                   json={"is_active": True})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/documents/", headers=session).status_code, 401)
+        fresh = self.client.post("/api/auth/login", json={
+            "email": "staff@example.test", "password": "StaffTest!123"
+        })
+        new_session = {"Authorization": "Bearer " + fresh.get_json()["access_token"]}
+        self.assertEqual(self.client.get("/api/documents/", headers=new_session).status_code, 200)
+
     def test_mfa_setup_verify_and_login_enforcement(self):
         _, login_resp = self._register_and_login(
             "mfa@example.com", "MFA User", "MfaPass!123"
@@ -358,6 +368,16 @@ class EnterpriseBackendTestCase(unittest.TestCase):
         with open(os.path.join(ca_dir, "intermediate_ca_cert.pem"), "wb") as f:
             f.write(issuer.public_bytes(serialization.Encoding.PEM))
         self.assertTrue(is_certificate_revoked(cert_pem, crl_dir))
+
+        expired = (
+            x509.CertificateBuilder().subject_name(user_name).issuer_name(ca_name)
+            .public_key(user_key.public_key()).serial_number(123)
+            .not_valid_before(now - timedelta(days=3))
+            .not_valid_after(now - timedelta(days=1))
+            .sign(ca_key, hashes.SHA256())
+        )
+        with self.assertRaisesRegex(ValueError, "validity period"):
+            is_certificate_revoked(expired.public_bytes(serialization.Encoding.PEM), crl_dir)
 
         for days in (1, -1):
             clean = (

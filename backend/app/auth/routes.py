@@ -19,7 +19,7 @@ from flask_jwt_extended import (
 from app import db, jwt_blocklist
 from app.auth import auth_bp
 from app.auth.decorators import jwt_required_with_mfa, role_required
-from app.models import RevokedToken, RoleEnum, User
+from app.models import RevokedToken, SessionGeneration, RoleEnum, User
 from app.utils import generate_user_keys, log_action
 
 ph = PasswordHasher()
@@ -185,7 +185,11 @@ def login():
                        {"reason": "bad_totp"})
             return jsonify({"error": "Invalid MFA code."}), 401
 
-    access_token = create_access_token(identity=str(user.id))
+    generation = db.session.get(SessionGeneration, user.id)
+    access_token = create_access_token(
+        identity=str(user.id),
+        additional_claims={"generation": generation.value if generation else None},
+    )
 
     log_action(user.id, "login", "user", user.id, request.remote_addr, None)
 
