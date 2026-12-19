@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Admin Panel</h1>
+<div class="grid2">
+  <div class="card">
+    <h2>Revoke Certificate</h2>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="revoke_cert">
+      <label>Username to Revoke</label><input name="target_user" required>
+      <button class="btn btn-danger" style="margin-top:12px">Revoke &amp; Update CRL</button>
+    </form>
+    <p class="muted" style="margin-top:10px">
+      The CRL is regenerated with every revoked serial. Revoked users can no longer sign or verify documents.
+    </p>
+  </div>
+  <div class="card">
+    <h2>Security Demo</h2>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="hash_demo">
+      <button class="btn btn-warning">MD5 vs Argon2 Speed Test</button>
+    </form>
+    <p class="muted" style="margin-top:10px">
+      User accounts are now created and managed from the <a href="{{ url_for('users_page') }}">Users</a> page.
+    </p>
+  </div>
+</div>
+{% endblock %}

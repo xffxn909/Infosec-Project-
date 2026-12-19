@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Profile &amp; Security</h1>
+
+{% if user.must_change_password %}
+<div class="alert alert-warning">
+  You are using a temporary password. You must change it before you can use the rest of the app.
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Change Password</h2>
+  <form method="post" action="{{ url_for('profile_page') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="change_password">
+    <label>Current Password</label>
+    <input type="password" name="current_password" required autocomplete="current-password">
+    <label>New Password</label>
+    <input type="password" name="new_password" required minlength="10" autocomplete="new-password">
+    <label>Confirm New Password</label>
+    <input type="password" name="confirm_password" required minlength="10" autocomplete="new-password">
+    <p class="muted">At least 10 characters with uppercase, lowercase, a digit and a symbol. Must differ from your current password.</p>
+    <button class="btn btn-primary" style="margin-top:12px">Update Password</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Multi-Factor Authentication (TOTP)</h2>
+  <p style="margin-bottom:10px">
+    Status:
+    {% if mfa_enabled %}
+      <span class="badge badge-green">Enabled</span>
+      &nbsp;·&nbsp; Unused recovery codes: <b>{{ recovery_remaining }}</b>
+    {% else %}
+      <span class="badge badge-red">Disabled</span>
+      &nbsp;·&nbsp; Your account is protected by password only.
+    {% endif %}
+  </p>
+
+  {% if not mfa_enabled %}
+    <form method="post" action="{{ url_for('mfa_start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-success">Set Up Authenticator App</button>
+    </form>
+    <p class="muted" style="margin-top:10px">
+      Requires a TOTP app such as Google Authenticator, Authy, Microsoft Authenticator, or 1Password.
+    </p>
+  {% else %}
+    <h3 style="font-size:1rem;margin:16px 0 8px">Regenerate Recovery Codes</h3>
+    <form method="post" action="{{ url_for('mfa_regenerate_recovery') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Confirm your password</label>
+      <input type="password" name="password" required autocomplete="current-password">
+      <button class="btn btn-primary" style="margin-top:8px">Generate New Recovery Codes</button>
+    </form>
+    <p class="muted" style="margin-top:6px">This invalidates all previously issued recovery codes.</p>
+
+    <hr style="margin:20px 0">
+    <h3 style="font-size:1rem;margin:0 0 8px;color:#991b1b">Disable MFA</h3>
+    <form method="post" action="{{ url_for('mfa_disable') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Current Password</label>
+      <input type="password" name="password" required autocomplete="current-password">
+      <label>Authenticator or Recovery Code</label>
+      <input name="code" required placeholder="6-digit code or recovery code" autocomplete="one-time-code">
+      <button class="btn btn-danger" style="margin-top:8px">Disable MFA</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

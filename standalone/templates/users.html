@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>User Management</h1>
+
+{% if is_admin %}
+<div class="card">
+  <h2>Create User</h2>
+  <form method="post" action="{{ url_for('users_page') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="create_user">
+    <label>Username (3–32 chars: letters, digits, . _ -)</label>
+    <input name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}" autocomplete="off">
+    <label>Temporary Password</label>
+    <input type="password" name="password" required minlength="10" autocomplete="new-password">
+    <p class="muted">Minimum 10 characters with upper, lower, digit and symbol. The user must change it at first login.</p>
+    <label>Role</label>
+    <select name="role">
+      <option value="staff">Staff</option>
+      <option value="manager">Manager</option>
+      <option value="admin">Admin</option>
+    </select>
+    <button class="btn btn-success" style="margin-top:12px">Create User</button>
+  </form>
+</div>
+{% else %}
+<div class="card">
+  <h2>Create Staff User</h2>
+  <form method="post" action="{{ url_for('users_page') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="create_user">
+    <input type="hidden" name="role" value="staff">
+    <label>Username (3–32 chars: letters, digits, . _ -)</label>
+    <input name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}" autocomplete="off">
+    <label>Temporary Password</label>
+    <input type="password" name="password" required minlength="10" autocomplete="new-password">
+    <p class="muted">Minimum 10 characters with upper, lower, digit and symbol. The user must change it at first login.</p>
+    <button class="btn btn-success" style="margin-top:12px">Create Staff User</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>All Users</h2>
+  <table>
+    <tr>
+      <th>Username</th><th>Role</th><th>MFA</th><th>Active</th><th>Created</th><th>Actions</th>
+    </tr>
+    {% for u in users %}
+    <tr>
+      <td>{{ u.username }}{% if u.username == user.username %} <span class="muted">(you)</span>{% endif %}</td>
+      <td><span class="badge badge-blue">{{ u.role }}</span></td>
+      <td>
+        {% if u.mfa_enabled %}<span class="badge badge-green">On</span>
+        {% else %}<span class="badge badge-red">Off</span>{% endif %}
+      </td>
+      <td>
+        {% if u.active %}<span class="badge badge-green">Yes</span>
+        {% else %}<span class="badge badge-red">No</span>{% endif %}
+      </td>
+      <td>{{ u.created_at }}</td>
+      <td>
+        {% set manageable = u.username != user.username and (is_admin or (user.role == 'manager' and u.role == 'staff')) %}
+        {% if manageable %}
+          <form method="post" class="row-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="set_active">
+            <input type="hidden" name="username" value="{{ u.username }}">
+            <input type="hidden" name="active" value="{{ '0' if u.active else '1' }}">
+            <button class="btn btn-sm {{ 'btn-danger' if u.active else 'btn-success' }}">
+              {{ 'Deactivate' if u.active else 'Activate' }}
+            </button>
+          </form>
+          <form method="post" class="row-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="reset_password">
+            <input type="hidden" name="username" value="{{ u.username }}">
+            <input type="password" name="password" placeholder="Temp password" required minlength="10" style="width:130px">
+            <button class="btn btn-sm btn-warning">Reset Password</button>
+          </form>
+          <form method="post" class="row-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="reset_mfa">
+            <input type="hidden" name="username" value="{{ u.username }}">
+            <button class="btn btn-sm btn-warning">Reset MFA</button>
+          </form>
+          {% if is_admin %}
+          <form method="post" class="row-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="set_role">
+            <input type="hidden" name="username" value="{{ u.username }}">
+            <select name="role">
+              {% for r in ['staff', 'manager', 'admin'] %}
+              <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r }}</option>
+              {% endfor %}
+            </select>
+            <button class="btn btn-sm btn-primary">Set Role</button>
+          </form>
+          {% endif %}
+        {% else %}
+          <span class="muted">—</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="margin-top:10px">
+    {% if is_admin %}
+      Admins can manage every account except their own. Deactivated users lose active sessions immediately.
+    {% else %}
+      Managers can create and manage staff accounts only. Contact an admin for manager/admin changes.
+    {% endif %}
+  </p>
+</div>
+{% endblock %}

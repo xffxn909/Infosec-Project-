@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="max-width:400px;margin:60px auto">
+<div class="card">
+  <h1>🔐 Sign In</h1>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username</label>
+    <input name="username" required autofocus autocomplete="username">
+    <label>Password</label>
+    <input type="password" name="password" required autocomplete="current-password">
+    <label>MFA Code (if enabled)</label>
+    <input name="totp" placeholder="6-digit code or recovery code" maxlength="20" autocomplete="one-time-code">
+    <button class="btn btn-primary" style="width:100%;margin-top:16px">Sign In</button>
+  </form>
+  <p class="muted" style="margin-top:12px">
+    New accounts are created by an administrator or manager. Contact one if you need access.
+  </p>
+</div>
+</div>
+{% endblock %}

@@ -12,6 +12,7 @@ Handles:
 """
 
 import os
+import sys
 import json
 import hashlib
 import datetime
@@ -22,13 +23,25 @@ from typing import Optional
 from cryptography import x509
 from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa, ec, padding
+from cryptography.hazmat.primitives.asymmetric import rsa, ec, padding, utils
 from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
 from cryptography.x509 import CertificateRevocationList
 import argon2
 from argon2 import PasswordHasher
 
+<<<<<<< Updated upstream:pki_manager.py
 PKI_DIR = Path("pki")
+=======
+# Avoid cp1252 console crashes on Windows when printing arrows/emoji.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+BASE_DIR = Path(__file__).resolve().parent
+PKI_DIR = BASE_DIR / "pki"
+>>>>>>> Stashed changes:standalone/pki_manager.py
 PKI_DIR.mkdir(exist_ok=True)
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -204,9 +217,13 @@ def sha256_file(filepath: Path) -> str:
 
 
 def sign_document(filepath: Path, signing_key) -> bytes:
-    """Sign a document with ECDSA and return the DER signature bytes."""
-    digest = sha256_file(filepath).encode()
-    sig = signing_key.sign(digest, ECDSA(hashes.SHA256()))
+    """Sign a document with ECDSA and return the DER signature bytes.
+
+    The file's SHA-256 digest is signed directly using ``Prehashed`` so the
+    digest is not hashed a second time inside ECDSA.
+    """
+    digest = bytes.fromhex(sha256_file(filepath))
+    sig = signing_key.sign(digest, ECDSA(utils.Prehashed(hashes.SHA256())))
     sig_path = Path(str(filepath) + ".sig")
     sig_path.write_bytes(sig)
     print(f"[Crypto] Document signed → {sig_path.name}")
@@ -215,9 +232,9 @@ def sign_document(filepath: Path, signing_key) -> bytes:
 
 def verify_document(filepath: Path, sig_bytes: bytes, public_key) -> bool:
     """Verify ECDSA signature and confirm file is untampered."""
-    digest = sha256_file(filepath).encode()
+    digest = bytes.fromhex(sha256_file(filepath))
     try:
-        public_key.verify(sig_bytes, digest, ECDSA(hashes.SHA256()))
+        public_key.verify(sig_bytes, digest, ECDSA(utils.Prehashed(hashes.SHA256())))
         return True
     except Exception:
         return False

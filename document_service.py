@@ -30,7 +30,8 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 # Upload
 # ─────────────────────────────────────────────────────────────────────────────
 
-def upload_document(source_path: Path, uploader: str, ip: str = "127.0.0.1") -> dict:
+def upload_document(source_path: Path, uploader: str, ip: str = "127.0.0.1",
+                    original_name: str = None) -> dict:
     """
     Copy a file into the secure uploads directory, compute its SHA-256,
     record it in the DB, and log the action.
@@ -39,20 +40,21 @@ def upload_document(source_path: Path, uploader: str, ip: str = "127.0.0.1") -> 
     if not source_path.exists():
         raise FileNotFoundError(f"File not found: {source_path}")
 
+    display_name = original_name or source_path.name
     stored_name = uuid.uuid4().hex + source_path.suffix
     dest = UPLOAD_DIR / stored_name
     shutil.copy2(source_path, dest)
 
     file_hash = sha256_file(dest)
     add_document(
-        filename=source_path.name,
+        filename=display_name,
         stored_name=stored_name,
         uploader=uploader,
         sha256=file_hash,
     )
     audit(uploader, "UPLOAD", target=stored_name,
-          detail=f"Original: {source_path.name} SHA256: {file_hash}", ip=ip)
-    print(f"[DocService] Uploaded '{source_path.name}' → {stored_name} (SHA-256: {file_hash[:16]}…)")
+          detail=f"Original: {display_name} SHA256: {file_hash}", ip=ip)
+    print(f"[DocService] Uploaded '{display_name}' → {stored_name} (SHA-256: {file_hash[:16]}…)")
     return get_document(stored_name)
 
 

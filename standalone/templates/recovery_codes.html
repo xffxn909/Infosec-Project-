@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Your Recovery Codes</h1>
+<div class="card">
+  <div class="alert alert-warning">
+    Save these codes somewhere safe now. They are shown only once and each code can be used only once.
+  </div>
+  <ul class="codes">
+    {% for c in codes %}<li>{{ c }}</li>{% endfor %}
+  </ul>
+  <p class="muted" style="margin-top:14px">
+    Use a recovery code instead of your authenticator code at login if you lose your device.
+    Regenerating codes invalidates any codes you saved earlier.
+  </p>
+  <a href="{{ url_for('profile_page') }}" class="btn btn-primary" style="margin-top:14px">Back to Profile</a>
+</div>
+{% endblock %}

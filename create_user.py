@@ -14,7 +14,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(__file__))
 
-from database import init_db, get_user, create_user, update_user_cert
+from database import init_db, get_user_any, create_user, update_user_cert
 from pki_manager import hash_password, load_private_key, load_cert, PKI_DIR
 from auth import generate_totp_secret, get_totp_uri
 
@@ -30,7 +30,7 @@ def main():
         print("Username cannot be empty.")
         return
 
-    if get_user(username):
+    if get_user_any(username):
         print(f"User '{username}' already exists!")
         return
 
@@ -66,7 +66,8 @@ def main():
         cert_issued = True
 
     # Save to DB
-    create_user(username, pw_hash, role=role, totp_secret=totp_secret)
+    create_user(username, pw_hash, role=role, totp_secret=totp_secret,
+                mfa_enabled=bool(totp_secret), must_change_password=True)
     if cert_issued:
         update_user_cert(username, username + "-cert")
 
