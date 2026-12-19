@@ -88,10 +88,8 @@ def create_app(config_override: dict | None = None) -> Flask:
     # Import models and ensure database tables exist on startup
     with app.app_context():
         from app import models  # noqa: F401
-        try:
-            db.create_all()
-        except Exception as exc:
-            # Handle harmless race conditions if multiple workers boot concurrently
-            app.logger.warning(f"db.create_all() notice: {exc}")
+        # Fail startup if the database is unavailable or schema creation fails.
+        # Gunicorn uses --preload, so initialization happens before worker forks.
+        db.create_all()
 
     return app

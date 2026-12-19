@@ -8,6 +8,7 @@ import qrcode
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from flask import current_app, jsonify, request
+from sqlalchemy import text
 from flask_jwt_extended import (
     create_access_token,
     get_jwt,
@@ -51,6 +52,17 @@ def register():
         201 with the new user's public data, or an error response.
     """
     data = request.get_json(silent=True) or {}
+
+    # Serialize registration while deciding whether this is the first account.
+    # The count and insert must share a write lock or concurrent unauthenticated
+    # requests could both receive the initial-admin privilege.
+    dialect = db.session.get_bind().dialect.name
+    if dialect == "sqlite":
+        db.session.execute(text("BEGIN IMMEDIATE"))
+    elif dialect == "postgresql":
+        db.session.execute(text("LOCK TABLE users IN EXCLUSIVE MODE"))
+    else:
+        return jsonify({"error": "Registration is unavailable for this database backend."}), 503
 
     email = data.get("email", "").strip().lower()
     full_name = data.get("full_name", "").strip()
