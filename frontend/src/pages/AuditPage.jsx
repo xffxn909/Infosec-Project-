@@ -7,21 +7,24 @@ import toast from 'react-hot-toast'
 
 export default function AuditPage() {
   const { role } = useAuth()
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  const dates = { start_date: start, end_date: end && end + 'T23:59:59.999999' }
   const [page, setPage] = useState(1)
   const [actionFilter, setActionFilter] = useState('')
   const [resourceFilter, setResourceFilter] = useState('')
 
-  const { data, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ['audit-logs', page, actionFilter, resourceFilter],
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ['audit-logs', page, actionFilter, resourceFilter, start, end],
     queryFn: () =>
-      getAuditLogs({ page, action: actionFilter, resource_type: resourceFilter }).then((r) => r.data),
-    placeholderData: (prev) => prev,
+      getAuditLogs({ page, action: actionFilter, resource_type: resourceFilter, ...dates }).then((r) => r.data),
+
   })
 
   const handleExport = async () => {
     try {
       toast.loading('Preparing CSV…', { id: 'export' })
-      const res = await exportAuditLogs({ action: actionFilter, resource_type: resourceFilter })
+      const res = await exportAuditLogs({ action: actionFilter, resource_type: resourceFilter, ...dates })
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/csv' }))
       const link = document.createElement('a')
       link.href = url
@@ -74,8 +77,12 @@ export default function AuditPage() {
       <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-wrap gap-4 items-center">
         <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
           <Filter className="h-4 w-4 text-gray-400" />
-          Filters:
+          Filters
         </div>
+        <label className="text-sm">From (UTC) <input type="date" value={start} max={end}
+          onChange={e => { setStart(e.target.value); setPage(1) }} /></label>
+        <label className="text-sm">Through (UTC) <input type="date" value={end} min={start}
+          onChange={e => { setEnd(e.target.value); setPage(1) }} /></label>
         <select
           aria-label="Filter by action"
           value={actionFilter}
@@ -119,7 +126,7 @@ export default function AuditPage() {
 
       {/* Audit Log Table */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        {isLoading ? (
+        {isError ? <p className="p-6" role="alert">Could not load events. Refresh to retry.</p> : isLoading ? (
           <div className="py-16 text-center text-gray-500">
             <RefreshCw className="h-6 w-6 animate-spin mx-auto text-pine-600 mb-2" />
             Loading audit records...
